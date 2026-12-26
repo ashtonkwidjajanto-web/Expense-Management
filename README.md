@@ -63,7 +63,9 @@ npm run build        # typecheck and production build
 3. In Authentication settings, turn off new user sign-ups, set the Site URL, and add `https://<your-site>/reset-password` as a redirect URL.
 4. Set up custom SMTP. Supabase's built-in email is limited and meant for testing.
 
-**Vercel:** import the repo, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, and deploy. `vercel.json` handles routing.
+**Render (static site):** build command `npm install && npm run build`, publish directory `dist`, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, and add a rewrite from `/*` to `/index.html`.
+
+**Or Vercel:** import the repo, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, and deploy. `vercel.json` handles routing.
 
 **First admin:** add a user in the Supabase dashboard, then run this in the SQL editor:
 
