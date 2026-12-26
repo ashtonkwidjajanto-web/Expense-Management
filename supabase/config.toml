@@ -1,0 +1,52 @@
+# Supabase local development configuration.
+# Run `supabase start` to boot the local stack, `supabase db reset` to apply
+# migrations + seed, and `supabase test db` to run the database tests.
+project_id = "expense-app"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+enabled = true
+port = 54323
+
+# Captures auth emails (invites, password resets) locally: http://localhost:54324
+[inbucket]
+enabled = true
+port = 54324
+
+[storage]
+enabled = true
+file_size_limit = "10MiB"
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/reset-password"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+# Registration is invitation-only.
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = false
+
+[functions.extract-receipt]
+verify_jwt = true
+
+[functions.invite-user]
+verify_jwt = true

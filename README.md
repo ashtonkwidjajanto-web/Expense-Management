@@ -1,21 +1,90 @@
-# Expense Management
+# Expense-Management
 
-Done: database and security (step 1), sign-in, password reset and roles (step 2).
+Expense management for a small team: upload receipts, have Claude read them, review the details, group expenses into reports, and submit them for approval.
 
-## Database
-1. Create a Supabase project, then run `supabase/migrations/0001_init.sql` once in its SQL editor.
-2. In Auth settings, turn off new sign-ups.
-3. In Auth > URL Configuration, set the Site URL to your app's address and add `<address>/update-password` to the redirect URLs.
-4. Invite yourself under Authentication > Users, then run:
+**Stack:** React, TypeScript, Vite and Tailwind; Supabase (Auth, Postgres, Storage, Edge Functions); Claude API. There is no separate backend server.
 
-       update profiles set role = 'admin'
-       where id = (select id from auth.users where email = 'you@example.com');
+## How it works
+
+1. A receipt is uploaded to a private Storage bucket and recorded in `receipts`.
+2. The `extract-receipt` Edge Function checks ownership, claims the receipt so it can't be read twice at once, sends the file to Claude, validates the result, and creates an unreviewed expense.
+3. The user corrects and confirms the expense. The original AI output stays in `receipts.extracted`.
+4. Reviewed expenses are grouped into a report and submitted. An admin approves it or rejects it with a reason.
+
+Permissions are enforced in the database with row-level security, column grants, triggers and functions. The checks in `src/auth/permissions.ts` only decide what the interface shows.
+
+| Path | Contents |
+| --- | --- |
+| `src/pages`, `src/features`, `src/components` | Pages, feature components, shared UI |
+| `src/auth` | Session handling, route guards, UI permission checks |
+| `src/data` | All Supabase queries |
+| `src/lib` | Money, CSV, validation, formatting |
+| `src/config/app.ts` | Categories, file types, size limit, currencies |
+| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app) |
+| `supabase/functions` | `extract-receipt`, `invite-user`, shared validation |
+| `supabase/tests`, `tests` | Database security tests, unit tests |
 
 ## Run locally
-Copy `.env.example` to `.env`, fill in both values, then `npm install` and `npm run dev`.
 
-## Render (Static Site)
-Build command `npm install && npm run build`, publish directory `dist`, add both `VITE_` variables,
-and add a rewrite from `/*` to `/index.html`.
+You need Node 20.19 or later, Docker, and the [Supabase CLI](https://supabase.com/docs/guides/local-development).
 
-The `VITE_` values are public by design. Never add the service role key or Anthropic key to them.
+```bash
+npm install
+supabase start                 # prints the local API URL and anon key
+supabase db reset              # applies migrations and fictional seed data
+cp .env.example .env.local     # fill in the URL and anon key
+cp supabase/functions/.env.example supabase/functions/.env   # add your Anthropic API key
+supabase functions serve --env-file supabase/functions/.env  # in a second terminal
+npm run dev                    # http://localhost:5173
+```
+
+Seed accounts, all with the password `Password123!`: `alex.admin@example.com` (admin), `maria.member@example.com`, `sam.member@example.com`. Local invitation and reset emails appear at http://localhost:54324.
+
+## Test
+
+```bash
+npm test             # unit tests
+npm run test:db      # database security and workflow tests (needs `supabase start`)
+npm run build        # typecheck and production build
+```
+
+## Deploy
+
+**Supabase**
+
+1. Create a project, then run `supabase link --project-ref <ref>` and `supabase db push`.
+   If `0001_init.sql` was already run by hand in the SQL editor, first run `supabase migration repair --status applied 0001`.
+   Never run `seed.sql` in production.
+2. Copy `supabase/functions/.env.example` to `supabase/functions/.env`, set the real values (`SITE_URL` is your deployed address), then:
+   ```bash
+   supabase secrets set --env-file supabase/functions/.env
+   supabase functions deploy extract-receipt invite-user
+   ```
+3. In Authentication settings, turn off new user sign-ups, set the Site URL, and add `https://<your-site>/reset-password` as a redirect URL.
+4. Set up custom SMTP. Supabase's built-in email is limited and meant for testing.
+
+**Render (static site):** build command `npm install && npm run build`, publish directory `dist`, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, and add a rewrite from `/*` to `/index.html`.
+
+**Or Vercel:** import the repo, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, and deploy. `vercel.json` handles routing.
+
+**First admin:** add a user in the Supabase dashboard, then run this in the SQL editor:
+
+```sql
+update public.profiles set role = 'admin' where email = 'you@example.com';
+```
+
+Invite everyone else from Admin > Team. Roles can only be changed in the SQL editor.
+
+## Settings
+
+| Setting | Where |
+| --- | --- |
+| Claude model | `ANTHROPIC_MODEL` secret (default `claude-sonnet-4-6`) |
+| Categories | `src/config/app.ts`, the `EXPENSE_CATEGORIES` secret, and the category check on `expenses` (new migration) |
+| Upload limit | `VITE_MAX_UPLOAD_MB` and the bucket's `file_size_limit` (new migration) |
+
+## Good to know
+
+- Photos over 5 MB can be stored but not read automatically. PDFs can use the full 10 MB.
+- Admins can approve their own reports, so a team with one admin isn't stuck.
+- Amounts are stored with two decimal places, and currencies are never converted.
