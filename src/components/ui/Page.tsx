@@ -46,9 +46,13 @@ export function Section({
   );
 }
 
-/** White surface with a hairline border, used for tables and forms. */
+/**
+ * White surface with a hairline border, used for tables and forms. `relative`
+ * keeps visually hidden labels inside scrolling tables, so they can't make the
+ * whole page wider than a phone screen.
+ */
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-lg border border-line bg-white ${className}`}>{children}</div>;
+  return <div className={`relative rounded-lg border border-line bg-white ${className}`}>{children}</div>;
 }
 
 /** Formatted amount with tabular figures; shows the ISO code for clarity. */

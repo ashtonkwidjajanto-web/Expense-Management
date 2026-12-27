@@ -88,7 +88,8 @@ export function ReportPrintPage() {
           </p>
         )}
 
-        <table className="mt-6 w-full border-collapse text-sm">
+        <div className="relative mt-6 overflow-x-auto print:overflow-visible">
+        <table className="w-full min-w-[40rem] border-collapse text-sm print:min-w-0">
           <thead>
             <tr className="border-b border-ink text-left text-xs text-ink-soft">
               <th className="py-2 pr-2 font-semibold">Date</th>
@@ -130,6 +131,7 @@ export function ReportPrintPage() {
             )}
           </tbody>
         </table>
+        </div>
 
         <div className="mt-6 flex justify-end">
           <table className="text-sm">
