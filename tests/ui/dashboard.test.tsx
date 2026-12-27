@@ -69,6 +69,18 @@ it('says totals are unavailable instead of showing none', async () => {
   expect(reports.queryByText('No expenses')).toBeNull();
 });
 
+it('retries only the totals when they were the only thing that failed', async () => {
+  vi.mocked(listReportTotals).mockRejectedValueOnce(missingColumn);
+  await open();
+  const reports = section(/Recent reports/);
+  expect(reports.getByText(/Report totals couldn’t be loaded. Reference: 42703/)).toBeTruthy();
+  const calls = vi.mocked(listReports).mock.calls.length;
+  fireEvent.click(reports.getByRole('button', { name: 'Try again' }));
+  expect(await reports.findByText('$12.20')).toBeTruthy();
+  expect(reports.queryByText('Total unavailable')).toBeNull();
+  expect(vi.mocked(listReports).mock.calls.length).toBe(calls);
+});
+
 it('retries only the failed section', async () => {
   vi.mocked(listReports).mockRejectedValueOnce(missingColumn);
   await open();

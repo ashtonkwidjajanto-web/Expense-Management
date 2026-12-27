@@ -20,12 +20,9 @@ export function DashboardPage() {
   // Loaded separately, so one failure leaves the other sections working.
   const expenses = useAsync(() => listExpenses({ ownerId: user.id }), [user.id], { refreshOnFocus: true });
   const receipts = useAsync(() => listReceipts(user.id), [user.id], { refreshOnFocus: true });
-  const reports = useAsync(async () => {
-    const recent = (await listReports({ ownerId: user.id })).slice(0, 5);
-    // null: totals couldn't be loaded, which must not look like "no expenses"
-    const totals = await listReportTotals(recent.map((r) => r.id)).catch(() => null);
-    return { recent, totals };
-  }, [user.id], { refreshOnFocus: true });
+  const reports = useAsync(async () => (await listReports({ ownerId: user.id })).slice(0, 5), [user.id], { refreshOnFocus: true });
+  const reportIds = reports.data?.map((r) => r.id).join(',') ?? '';
+  const totals = useAsync(async () => listReportTotals(reportIds ? reportIds.split(',') : []), [reportIds], { refreshOnFocus: true });
 
   const { reload: reloadExpenses } = expenses;
   const { reload: reloadReceipts } = receipts;
@@ -129,21 +126,25 @@ export function DashboardPage() {
 
           <Section title="Recent reports" action={<Link to="/reports" className="link text-sm">All reports</Link>} className="lg:col-span-2">
             <SectionStatus what="Reports" load={reports} />
-            {!loadedReports ? null : loadedReports.recent.length === 0 ? (
+            {/* Only its own retry: the reports themselves are fine */}
+            {!!loadedReports?.length && totals.error && <SectionStatus what="Report totals" load={totals} />}
+            {!loadedReports ? null : loadedReports.length === 0 ? (
               <Panel className="px-4 py-6 text-center text-sm text-ink-soft">No reports yet.</Panel>
             ) : (
               <Panel>
                 <ul className="divide-y divide-line/70">
-                  {loadedReports.recent.map((r) => (
+                  {loadedReports.map((r) => (
                     <li key={r.id}>
                       <Link to={`/reports/${r.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-paper/60">
                         <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
                         <ReportStatusBadge status={r.status} />
                         <span className="w-32 text-right">
-                          {loadedReports.totals ? (
-                            <CurrencyTotals totals={loadedReports.totals[r.id]} empty="No expenses" />
-                          ) : (
+                          {totals.error ? (
                             <span className="text-ink-faint">Total unavailable</span>
+                          ) : totals.data ? (
+                            <CurrencyTotals totals={totals.data[r.id]} empty="No expenses" />
+                          ) : (
+                            <span className="text-ink-faint">Loading…</span>
                           )}
                         </span>
                       </Link>

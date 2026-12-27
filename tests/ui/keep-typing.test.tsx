@@ -130,9 +130,9 @@ describe('the expense page', () => {
     await screen.findByLabelText('Merchant');
     type('Notes (optional)', 'typed');
     server.offline = true;
-    const { getExpenseByReceipt } = await import('@/data/expenses');
-    const calls = vi.mocked(getExpenseByReceipt).mock.calls.length;
-    await waitFor(() => expect(vi.mocked(getExpenseByReceipt).mock.calls.length).toBeGreaterThan(calls), { timeout: 5000 });
+    const { getExpense } = await import('@/data/expenses');
+    const calls = vi.mocked(getExpense).mock.calls.length;
+    await waitFor(() => expect(vi.mocked(getExpense).mock.calls.length).toBeGreaterThan(calls), { timeout: 5000 });
     await new Promise((r) => setTimeout(r, 50));
     expect(field('Notes (optional)').value).toBe('typed');
   }, 8000);

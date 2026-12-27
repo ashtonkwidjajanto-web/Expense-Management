@@ -26,6 +26,7 @@ export function renderPage(page: ReactNode) {
           { path: '/start', element: <p>Start page</p> },
           { path: '/form', element: page },
           { path: '/expenses', element: <p>Expenses page</p> },
+          { path: '/receipts', element: <p>Receipts page</p> },
           { path: '/reports', element: <p>Reports page</p> },
         ],
       },
