@@ -20,7 +20,7 @@ Permissions are enforced in the database with row-level security, column grants,
 | `src/data` | All Supabase queries |
 | `src/lib` | Money, CSV, validation, formatting |
 | `src/config/app.ts` | Categories, file types, size limit, currencies |
-| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app) |
+| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app), `0003`–`0006` (edit protection, bulk adding, report dates, mismatch reasons) |
 | `supabase/functions` | `extract-receipt`, `invite-user`, shared validation |
 | `supabase/tests`, `tests` | Database security tests, unit tests |
 
@@ -85,6 +85,9 @@ Invite everyone else from Admin > Team. Roles can only be changed in the SQL edi
 
 ## Good to know
 
+- A save or approval is refused if the record changed since it was opened.
+- A report can't be submitted with expenses dated outside its period, or with amounts that don't add up and no reason given.
+- Run new migrations before deploying the app version that needs them.
 - Photos over 5 MB can be stored but not read automatically. PDFs can use the full 10 MB.
 - Admins can approve their own reports, so a team with one admin isn't stuck.
 - Amounts are stored with two decimal places, and currencies are never converted.
