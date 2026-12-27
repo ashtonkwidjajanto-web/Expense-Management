@@ -21,9 +21,13 @@ Permissions are enforced in the database with row-level security, column grants,
 | `src/data` | All Supabase queries |
 | `src/lib` | Money, CSV, validation, formatting |
 | `src/config/app.ts` | File types, size limit, currencies |
-| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app), `0003`–`0008` (edit protection, bulk adding, report dates, mismatch reasons, report contents, categories and factories) |
+| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app), `0003`–`0009` (edit protection, bulk adding, report dates, mismatch reasons, report contents, categories and factories, monthly totals) |
 | `supabase/functions` | `extract-receipt`, `invite-user`, shared validation |
 | `supabase/tests`, `tests` | Database security tests, unit tests |
+
+## Monthly workbook
+
+Admin > Monthly workbook downloads one Excel file for the whole company: a summary by category and factory, approved expenses, expenses not yet approved, and items needing attention. Totals count approved expenses only, by transaction date. Before a file is created, every expense is checked against totals calculated by the database (`monthly_totals`); if they differ, or anything changed in the meantime, no file is created.
 
 ## Run locally
 

@@ -12,10 +12,11 @@ import { LoadingBlock } from '@/components/ui/Spinner';
 import { Badge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
 import { ListManager } from '@/features/lists/ListManager';
+import { MonthlyWorkbook } from '@/features/reports/MonthlyWorkbook';
 import { ReportsTable } from '@/features/reports/ReportsTable';
 import type { ReportStatus } from '@/types';
 
-type Tab = 'pending' | 'all' | 'team' | 'lists';
+type Tab = 'pending' | 'all' | 'team' | 'lists' | 'monthly';
 
 export function AdminPage() {
   const [tab, setTab] = useState<Tab>('pending');
@@ -36,6 +37,7 @@ export function AdminPage() {
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: 'pending', label: `Awaiting approval (${pending.length})` },
     { id: 'all', label: 'All reports' },
+    { id: 'monthly', label: 'Monthly workbook' },
     { id: 'team', label: 'Team' },
     { id: 'lists', label: 'Categories & factories' },
   ];
@@ -60,7 +62,9 @@ export function AdminPage() {
         ))}
       </div>
 
-      {tab === 'lists' ? (
+      {tab === 'monthly' ? (
+        <MonthlyWorkbook />
+      ) : tab === 'lists' ? (
         <div className="grid gap-8 lg:grid-cols-2">
           <ListManager list="categories" title="Categories" singular="category" example="e.g. Utilities" />
           <ListManager list="factories" title="Factories" singular="factory" example="e.g. Surrey Plant" />
