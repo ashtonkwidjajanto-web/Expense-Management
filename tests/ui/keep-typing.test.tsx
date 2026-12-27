@@ -7,6 +7,8 @@ import { click, expense, field, renderPage, type } from './helpers';
 
 const server = vi.hoisted(() => ({ expense: null as unknown, receipt: null as unknown, offline: false }));
 vi.mock('@/auth/AuthProvider', () => ({ useCurrentUser: () => ({ user: { id: 'me' }, profile: { role: 'member' } }) }));
+// These cover receipts being read in the background, so reading is on here.
+vi.mock('@/config/app', async (original) => ({ ...(await original<object>()), RECEIPT_READING: true }));
 vi.mock('@/features/receipts/ReceiptPreview', () => ({ ReceiptPreview: () => <p>Preview</p> }));
 vi.mock('@/data/expenses', () => ({
   getExpense: vi.fn(async () => {

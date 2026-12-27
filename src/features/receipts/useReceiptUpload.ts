@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { RECEIPT_READING } from '@/config/app';
 import { findDuplicateReceipt, startExtraction, uploadReceipt } from '@/data/receipts';
 import { errorMessage } from '@/lib/errors';
 import { sha256Hex, validateReceiptFile } from '@/lib/files';
@@ -31,6 +32,10 @@ export function useReceiptUpload(ownerId: string, onChange?: () => void) {
       try {
         update(key, { stage: 'uploading', message: undefined });
         const receipt = await uploadReceipt(ownerId, entry.file, entry.hash);
+        if (!RECEIPT_READING) {
+          update(key, { stage: 'done', receiptId: receipt.id });
+          return;
+        }
         update(key, { stage: 'extracting', receiptId: receipt.id });
         onChange?.();
         try {

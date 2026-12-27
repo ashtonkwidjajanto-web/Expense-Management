@@ -7,7 +7,8 @@ Expense management for a small team: upload receipts, have Claude read them, rev
 ## How it works
 
 1. A receipt is uploaded to a private Storage bucket and recorded in `receipts`.
-2. The `extract-receipt` Edge Function checks ownership, claims the receipt so it can't be read twice at once, sends the file to Claude, validates the result, and creates an unreviewed expense.
+2. The user enters the details beside the receipt and saves. This is the default.
+   If automatic reading is turned on (`VITE_RECEIPT_READING=on`), the `extract-receipt` Edge Function checks ownership, claims the receipt so it can't be read twice at once, sends the file to Claude, validates the result, and creates an unreviewed expense.
 3. The user corrects and confirms the expense. The original AI output stays in `receipts.extracted`.
 4. Reviewed expenses are grouped into a report and submitted. An admin approves it or rejects it with a reason.
 
@@ -79,6 +80,7 @@ Invite everyone else from Admin > Team. Roles can only be changed in the SQL edi
 
 | Setting | Where |
 | --- | --- |
+| Automatic receipt reading | `VITE_RECEIPT_READING` (`off` by default). Turn on only after deploying `extract-receipt` with its API key |
 | Claude model | `ANTHROPIC_MODEL` secret (default `claude-sonnet-4-6`) |
 | Categories | `src/config/app.ts`, the `EXPENSE_CATEGORIES` secret, and the category check on `expenses` (new migration) |
 | Upload limit | `VITE_MAX_UPLOAD_MB` and the bucket's `file_size_limit` (new migration) |

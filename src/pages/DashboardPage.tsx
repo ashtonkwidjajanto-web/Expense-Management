@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
+import { RECEIPT_READING } from '@/config/app';
 import { listExpenses } from '@/data/expenses';
 import { listReceipts } from '@/data/receipts';
 import { listReports, listReportTotals } from '@/data/reports';
@@ -10,7 +11,7 @@ import { useAsync } from '@/lib/useAsync';
 import { ErrorState } from '@/components/ui/EmptyState';
 import { Money, PageHeader, Panel, Section } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
-import { ExtractionStatusBadge, ReportStatusBadge } from '@/components/ui/StatusBadge';
+import { ExtractionStatusBadge, NeedsDetailsBadge, ReportStatusBadge } from '@/components/ui/StatusBadge';
 import { UploadDropzone } from '@/features/receipts/UploadDropzone';
 import { CurrencyTotals } from '@/features/reports/ReportsTable';
 
@@ -60,7 +61,7 @@ export function DashboardPage() {
                     <li key={r.id}>
                       <Link to={`/receipts/${r.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-paper/60">
                         <span className="min-w-0 flex-1 truncate font-medium">{r.file_name}</span>
-                        <ExtractionStatusBadge status={r.extraction_status} />
+                        {RECEIPT_READING ? <ExtractionStatusBadge status={r.extraction_status} /> : <NeedsDetailsBadge />}
                       </Link>
                     </li>
                   ))}

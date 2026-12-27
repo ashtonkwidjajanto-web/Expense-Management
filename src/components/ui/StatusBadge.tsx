@@ -51,6 +51,11 @@ export function ExtractionStatusBadge({ status }: { status: ExtractionStatus }) 
   return <Badge tone={tone}>{label}</Badge>;
 }
 
+/** A receipt with no expense yet. */
+export function NeedsDetailsBadge() {
+  return <Badge tone="warn">Needs details</Badge>;
+}
+
 export function ReviewStatusBadge({ reviewed }: { reviewed: boolean }) {
   return reviewed ? <Badge tone="success">Reviewed</Badge> : <Badge tone="warn">Needs review</Badge>;
 }
