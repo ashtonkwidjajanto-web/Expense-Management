@@ -77,7 +77,10 @@ export function buildExceptionCsv(report: CsvReport, employeeName: string, expen
 
 export function downloadTextFile(filename: string, content: string, mime = 'text/csv;charset=utf-8') {
   // BOM so spreadsheet apps detect UTF-8
-  const blob = new Blob(['\uFEFF', content], { type: mime });
+  saveFile(filename, new Blob(['\uFEFF', content], { type: mime }));
+}
+
+export function saveFile(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
