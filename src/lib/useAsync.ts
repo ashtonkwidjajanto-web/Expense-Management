@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage } from './errors';
+import { loadErrorMessage } from './errors';
 
 /**
  * Minimal data loader: runs `fn` on mount and whenever `deps` change. With
@@ -26,7 +26,11 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], { refreshOnFo
           setError(null);
         }
       } catch (err) {
-        if (id === callId.current) setError(errorMessage(err, 'Could not load data.'));
+        if (id === callId.current) {
+          const message = loadErrorMessage(err);
+          console.error('Load failed:', message);
+          setError(message);
+        }
       } finally {
         if (id === callId.current) setLoading(false);
       }

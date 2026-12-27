@@ -40,3 +40,13 @@ export function errorMessage(err: unknown, fallback = 'Something went wrong. Try
   }
   return fallback;
 }
+
+/**
+ * Message for a failed load. Adds the short error code, if there is one, so a
+ * problem can be reported and traced. Never includes the database's own message.
+ */
+export function loadErrorMessage(err: unknown): string {
+  const message = errorMessage(err, 'Could not load data.');
+  const code = (err as MaybePgError | null)?.code;
+  return code && /^[A-Z0-9]{3,10}$/.test(code) ? `${message} Reference: ${code}` : message;
+}
