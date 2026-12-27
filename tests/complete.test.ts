@@ -57,6 +57,16 @@ describe('isComplete', () => {
     expect(isComplete(rows, [{ currency: 'CAD', count: 2, total: 5 }, { currency: null, count: 1, total: null }])).toBe(true);
     expect(isComplete(rows, [{ currency: 'CAD', count: 1, total: 5 }, { currency: null, count: 2, total: null }])).toBe(false);
   });
+  it('rejects a repeated currency in the expected totals', () => {
+    const cad = { currency: 'CAD', count: 1, total: 5 };
+    expect(isComplete([row('a', 'CAD', 5), row('b', 'USD', 5)], [cad, cad])).toBe(false);
+  });
+  it.each(['invalid', 'NaN', Number.NaN])('rejects a malformed amount (%s) but accepts a blank one', (bad) => {
+    const with_ = (total: string | number | null) => [{ id: 'a', currency: 'CAD', total }];
+    expect(isComplete(with_(bad), [{ currency: 'CAD', count: 1, total: 0 }])).toBe(false);
+    expect(isComplete(with_(bad), [{ currency: 'CAD', count: 1, total: bad }])).toBe(false);
+    expect(isComplete(with_(null), [{ currency: 'CAD', count: 1, total: null }])).toBe(true);
+  });
   it('accepts an empty report', () => expect(isComplete([], [])).toBe(true));
 });
 
