@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
 import { canEditReport, canReviewReport, isAdmin, submissionBlocker } from '@/auth/permissions';
-import { assignExpensesToReport, listReportExpenses } from '@/data/expenses';
+import { listReportExpenses, removeExpenseFromReport } from '@/data/expenses';
 import { approveReport, deleteReport, getReport, rejectReport, submitReport, updateReport } from '@/data/reports';
 import { buildReportCsv, downloadTextFile, safeFileName } from '@/lib/csv';
 import { errorMessage, isConflict } from '@/lib/errors';
 import { employeeName, formatDate, formatDateTime, formatPeriod, personName } from '@/lib/format';
 import { formatMoney, totalsByCurrency } from '@/lib/money';
 import { useAsync } from '@/lib/useAsync';
+import { useVisibleRows } from '@/lib/useVisibleRows';
+import { ShowMore } from '@/components/ui/ShowMore';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
@@ -34,6 +36,8 @@ export function ReportDetailPage() {
     const [report, expenses] = await Promise.all([getReport(id), listReportExpenses(id)]);
     return { report, expenses };
   }, [id]);
+
+  const table = useVisibleRows(data?.expenses ?? []);
 
   if (loading && !data) return <LoadingBlock />;
   if (error) return <ErrorState message={error} onRetry={() => reload()} />;
@@ -67,9 +71,19 @@ export function ReportDetailPage() {
     }
   }
 
-  function exportCsv() {
-    const csv = buildReportCsv(report!, employee, expenses);
-    downloadTextFile(`${safeFileName(report!.name)}.csv`, csv);
+  /** Export what is saved now, not what this tab loaded earlier. */
+  async function exportCsv() {
+    setBusy(true);
+    try {
+      const [current, rows] = await Promise.all([getReport(id), listReportExpenses(id)]);
+      if (!current) throw new Error('This report was deleted.');
+      downloadTextFile(`${safeFileName(current.name)}.csv`, buildReportCsv(current, employeeName(current), rows));
+      await reload({ silent: true });
+    } catch (err) {
+      toast.error(errorMessage(err, 'The export failed. No file was created. Try again.'));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -88,7 +102,7 @@ export function ReportDetailPage() {
         }
         actions={
           <>
-            <Button onClick={exportCsv} disabled={expenses.length === 0}>
+            <Button onClick={exportCsv} disabled={expenses.length === 0 || busy}>
               Export CSV
             </Button>
             <a href={`/reports/${report.id}/print`} target="_blank" rel="noopener" className={buttonClasses('secondary')}>
@@ -172,7 +186,7 @@ export function ReportDetailPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {expenses.map((e) => (
+                  {table.visible.map((e) => (
                     <tr key={e.id}>
                       <td className="whitespace-nowrap text-ink-soft">{formatDate(e.transaction_date)}</td>
                       <td className="max-w-[12rem]">
@@ -197,7 +211,7 @@ export function ReportDetailPage() {
                             variant="ghost"
                             aria-label={`Remove ${e.merchant ?? 'expense'} from report`}
                             onClick={() =>
-                              run(() => assignExpensesToReport([e.id], null), 'Expense removed from report')
+                              run(() => removeExpenseFromReport(e), 'Expense removed from report')
                             }
                             disabled={busy}
                           >
@@ -211,6 +225,7 @@ export function ReportDetailPage() {
               </table>
             </Panel>
           )}
+          <ShowMore shown={table.visible.length} hidden={table.hidden} onClick={table.showMore} />
           {editable && blocker && expenses.length > 0 && (
             <p className="mt-3 text-sm text-warn">
               {blocker} Open each expense marked “Needs review” to confirm it.

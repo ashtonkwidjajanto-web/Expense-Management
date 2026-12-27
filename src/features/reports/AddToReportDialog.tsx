@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { createReport, listEditableReports } from '@/data/reports';
-import { assignExpensesToReport } from '@/data/expenses';
+import { createReportWithExpenses, listEditableReports } from '@/data/reports';
+import { addExpensesToReport } from '@/data/expenses';
 import { errorMessage } from '@/lib/errors';
 import { formatPeriod } from '@/lib/format';
 import type { ReportFormValues } from '@/lib/validation';
@@ -9,19 +9,18 @@ import { Dialog } from '@/components/ui/Dialog';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { ReportStatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
-import type { Report } from '@/types';
+import type { Expense, Report } from '@/types';
 import { ReportFormDialog, suggestPeriod } from './ReportFormDialog';
 
 interface Props {
   open: boolean;
   ownerId: string;
-  expenseIds: string[];
-  expenseDates: Array<string | null>;
+  expenses: Expense[];
   onClose: () => void;
   onDone: (reportId: string) => void;
 }
 
-export function AddToReportDialog({ open, ownerId, expenseIds, expenseDates, onClose, onDone }: Props) {
+export function AddToReportDialog({ open, ownerId, expenses, onClose, onDone }: Props) {
   const toast = useToast();
   const [reports, setReports] = useState<Report[] | null>(null);
   const [selected, setSelected] = useState<string>('');
@@ -40,9 +39,10 @@ export function AddToReportDialog({ open, ownerId, expenseIds, expenseDates, onC
       .catch(() => setReports([]));
   }, [open, ownerId]);
 
-  async function addTo(reportId: string) {
-    await assignExpensesToReport(expenseIds, reportId);
-    toast.success(`${expenseIds.length} expense${expenseIds.length === 1 ? '' : 's'} added to report`);
+  const count = `${expenses.length} expense${expenses.length === 1 ? '' : 's'}`;
+
+  function finish(reportId: string) {
+    toast.success(`${count} added to report`);
     onDone(reportId);
   }
 
@@ -50,7 +50,8 @@ export function AddToReportDialog({ open, ownerId, expenseIds, expenseDates, onC
     if (!selected) return;
     setSaving(true);
     try {
-      await addTo(selected);
+      await addExpensesToReport(expenses, selected);
+      finish(selected);
     } catch (err) {
       toast.error(errorMessage(err, 'The expenses could not be added.'));
     } finally {
@@ -60,9 +61,9 @@ export function AddToReportDialog({ open, ownerId, expenseIds, expenseDates, onC
 
   async function createAndAdd(values: ReportFormValues) {
     try {
-      const report = await createReport(values);
-      await addTo(report.id);
+      const reportId = await createReportWithExpenses(values, expenses);
       setCreating(false);
+      finish(reportId);
     } catch (err) {
       toast.error(errorMessage(err, 'The report could not be created.'));
     }
@@ -73,8 +74,8 @@ export function AddToReportDialog({ open, ownerId, expenseIds, expenseDates, onC
       <ReportFormDialog
         open={open}
         title="New report"
-        submitLabel={`Create and add ${expenseIds.length}`}
-        initial={suggestPeriod(expenseDates)}
+        submitLabel={`Create and add ${expenses.length}`}
+        initial={suggestPeriod(expenses.map((e) => e.transaction_date))}
         onClose={() => {
           setCreating(false);
           if (!reports?.length) onClose();
@@ -87,7 +88,7 @@ export function AddToReportDialog({ open, ownerId, expenseIds, expenseDates, onC
   return (
     <Dialog
       open={open}
-      title={`Add ${expenseIds.length} expense${expenseIds.length === 1 ? '' : 's'} to a report`}
+      title={`Add ${count} to a report`}
       onClose={saving ? () => undefined : onClose}
       footer={
         <>

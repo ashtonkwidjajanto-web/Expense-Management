@@ -2,6 +2,7 @@ import { RECEIPTS_BUCKET, SIGNED_URL_TTL_SECONDS } from '@/config/app';
 import { extensionFor, resolveMimeType, sha256Hex } from '@/lib/files';
 import { supabase } from '@/lib/supabase';
 import type { Expense, Receipt } from '@/types';
+import { fetchAll } from './fetchAll';
 import { invokeFunction } from './functions';
 
 export type ReceiptLinkedExpense = Pick<
@@ -21,13 +22,14 @@ function normalize(row: Record<string, unknown>): ReceiptWithExpense {
 }
 
 export async function listReceipts(ownerId: string): Promise<ReceiptWithExpense[]> {
-  const { data, error } = await supabase
-    .from('receipts')
-    .select(RECEIPT_SELECT)
-    .eq('user_id', ownerId)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map(normalize);
+  const rows = await fetchAll<{ id: string; created_at: string }>((after, size) => {
+    let query = supabase.from('receipts').select(RECEIPT_SELECT).eq('user_id', ownerId).order('id').limit(size);
+    if (after) query = query.gt('id', after);
+    return query;
+  });
+  return rows
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((row) => normalize(row as unknown as Record<string, unknown>));
 }
 
 export async function getReceipt(id: string): Promise<ReceiptWithExpense | null> {

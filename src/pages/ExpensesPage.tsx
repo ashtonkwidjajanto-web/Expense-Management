@@ -7,6 +7,8 @@ import { listExpenses } from '@/data/expenses';
 import { formatDate, personName } from '@/lib/format';
 import { totalsByCurrency } from '@/lib/money';
 import { useAsync } from '@/lib/useAsync';
+import { useVisibleRows } from '@/lib/useVisibleRows';
+import { ShowMore } from '@/components/ui/ShowMore';
 import { buttonClasses, Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { Input, Select } from '@/components/ui/Field';
@@ -47,6 +49,7 @@ export function ExpensesPage() {
     [data, filters, sort],
   );
 
+  const table = useVisibleRows(rows);
   const selectable = (e: (typeof rows)[number]) => e.user_id === user.id && !isReportLocked(e.report?.status);
   const selectableRows = rows.filter(selectable);
   const selectedRows = rows.filter((r) => selected.has(r.id));
@@ -211,7 +214,7 @@ export function ExpensesPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((e) => (
+              {table.visible.map((e) => (
                 <tr key={e.id} className="cursor-pointer" onClick={() => navigate(`/expenses/${e.id}`)}>
                   <td onClick={(ev) => ev.stopPropagation()}>
                     <input
@@ -256,12 +259,12 @@ export function ExpensesPage() {
           </table>
         </Panel>
       )}
+      <ShowMore shown={table.visible.length} hidden={table.hidden} onClick={table.showMore} />
 
       <AddToReportDialog
         open={adding}
         ownerId={user.id}
-        expenseIds={selectedRows.map((r) => r.id)}
-        expenseDates={selectedRows.map((r) => r.transaction_date)}
+        expenses={selectedRows}
         onClose={() => setAdding(false)}
         onDone={(reportId) => {
           setAdding(false);

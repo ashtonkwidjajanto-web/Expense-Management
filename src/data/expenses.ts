@@ -1,21 +1,30 @@
 import { supabase } from '@/lib/supabase';
 import type { Expense, ExpenseInput, ExpenseWithRefs } from '@/types';
 import { ConflictError } from '@/lib/errors';
+import { isComplete } from '@/lib/reconcile';
+import { fetchAll } from './fetchAll';
 import { deleteReceipt } from './receipts';
 
 const EXPENSE_SELECT = 
   '*, report:reports!expenses_report_id_user_id_fkey(id, name, status), owner:profiles!expenses_user_id_fkey(full_name, email)';
 
+/** Newest first; undated expenses at the top so they get noticed. */
+function newestFirst(a: Expense, b: Expense): number {
+  return (
+    (b.transaction_date ?? '9999').localeCompare(a.transaction_date ?? '9999') ||
+    b.created_at.localeCompare(a.created_at) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
 export async function listExpenses(opts: { ownerId?: string } = {}): Promise<ExpenseWithRefs[]> {
-  let query = supabase
-    .from('expenses')
-    .select(EXPENSE_SELECT)
-    .order('transaction_date', { ascending: false, nullsFirst: true })
-    .order('created_at', { ascending: false });
-  if (opts.ownerId) query = query.eq('user_id', opts.ownerId);
-  const { data, error } = await query;
-  if (error) throw error;
-  return data as ExpenseWithRefs[];
+  const rows = await fetchAll<ExpenseWithRefs>((after, size) => {
+    let query = supabase.from('expenses').select(EXPENSE_SELECT).order('id').limit(size);
+    if (opts.ownerId) query = query.eq('user_id', opts.ownerId);
+    if (after) query = query.gt('id', after);
+    return query;
+  });
+  return rows.sort(newestFirst);
 }
 
 export async function getExpense(id: string): Promise<ExpenseWithRefs | null> {
@@ -34,14 +43,32 @@ export async function getExpenseByReceipt(receiptId: string): Promise<ExpenseWit
   return data as ExpenseWithRefs | null;
 }
 
+/**
+ * Every expense in a report, checked against the database's own count and
+ * totals. Throws rather than returning a partial list, because these rows feed
+ * the on-screen totals, the CSV and the printed report.
+ */
 export async function listReportExpenses(reportId: string): Promise<Expense[]> {
-  const { data, error } = await supabase
-    .from('expenses')
-    .select('*')
-    .eq('report_id', reportId)
-    .order('transaction_date', { ascending: true });
-  if (error) throw error;
-  return data as Expense[];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const rows = await fetchAll<Expense>((after, size) => {
+      let query = supabase.from('expenses').select('*').eq('report_id', reportId).order('id').limit(size);
+      if (after) query = query.gt('id', after);
+      return query;
+    });
+    const { data, error } = await supabase
+      .from('report_totals')
+      .select('currency, total, expense_count')
+      .eq('report_id', reportId);
+    if (error) throw error;
+    const expected = {
+      count: data.reduce((n, t) => n + Number(t.expense_count), 0),
+      totals: data
+        .filter((t) => t.currency)
+        .map((t) => ({ currency: t.currency as string, total: Number(t.total), count: Number(t.expense_count) })),
+    };
+    if (isComplete(rows, expected)) return rows.sort((a, b) => -newestFirst(a, b));
+  }
+  throw new Error('This report couldn’t be loaded completely, so its totals aren’t shown. Try again.');
 }
 
 export async function createExpense(
@@ -95,9 +122,18 @@ export async function deleteExpense(expense: Pick<Expense, 'id' | 'version' | 'r
   }
 }
 
-/** Add expenses to a report, or pass null to remove them from their report. */
-export async function assignExpensesToReport(expenseIds: string[], reportId: string | null): Promise<void> {
-  if (expenseIds.length === 0) return;
-  const { error } = await supabase.from('expenses').update({ report_id: reportId }).in('id', expenseIds);
+type Picked = Pick<Expense, 'id' | 'version'>;
+
+/** Add expenses to a report. Either all of them are added or none are. */
+export async function addExpensesToReport(expenses: Picked[], reportId: string): Promise<void> {
+  const { error } = await supabase.rpc('add_expenses_to_report', {
+    p_report_id: reportId,
+    p_ids: expenses.map((e) => e.id),
+    p_versions: expenses.map((e) => e.version),
+  });
   if (error) throw error;
+}
+
+export async function removeExpenseFromReport(expense: Picked): Promise<void> {
+  await updateExpense(expense, { report_id: null });
 }

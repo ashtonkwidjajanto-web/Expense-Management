@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { assignExpensesToReport, listExpenses } from '@/data/expenses';
+import { addExpensesToReport, listExpenses } from '@/data/expenses';
 import { errorMessage } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
 import { Button } from '@/components/ui/Button';
@@ -31,7 +31,7 @@ export function AddExpensesDialog({
   async function add() {
     setSaving(true);
     try {
-      await assignExpensesToReport([...selected], reportId);
+      await addExpensesToReport((expenses ?? []).filter((e) => selected.has(e.id)), reportId);
       toast.success(`${selected.size} expense${selected.size === 1 ? '' : 's'} added`);
       onAdded();
     } catch (err) {
