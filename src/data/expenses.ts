@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import type { Expense, ExpenseInput, ExpenseWithRefs } from '@/types';
+import { ConflictError } from '@/lib/errors';
 import { deleteReceipt } from './receipts';
 
 const EXPENSE_SELECT = 
@@ -55,21 +56,28 @@ export async function createExpense(
   return data as Expense;
 }
 
+/** Save changes only if the expense is still at the version the user was shown. */
 export async function updateExpense(
-  id: string,
+  { id, version }: Pick<Expense, 'id' | 'version'>,
   patch: Partial<ExpenseInput> & {
     reviewed?: boolean;
     receipt_id?: string | null;
     report_id?: string | null;
   },
 ): Promise<Expense> {
-  const { data, error } = await supabase.from('expenses').update(patch).eq('id', id).select('*').single();
+  const { data, error } = await supabase
+    .from('expenses')
+    .update(patch)
+    .eq('id', id)
+    .eq('version', version)
+    .select('*');
   if (error) throw error;
-  return data as Expense;
+  if (!data.length) throw new ConflictError('This expense changed since you opened it. Nothing was saved.');
+  return data[0] as Expense;
 }
 
 /** Delete an expense and, if it has one, its receipt file. */
-export async function deleteExpense(expense: Pick<Expense, 'id' | 'receipt_id'>): Promise<void> {
+export async function deleteExpense(expense: Pick<Expense, 'id' | 'version' | 'receipt_id'>): Promise<void> {
   let receiptPath: string | null = null;
   if (expense.receipt_id) {
     const { data } = await supabase
@@ -79,9 +87,9 @@ export async function deleteExpense(expense: Pick<Expense, 'id' | 'receipt_id'>)
       .maybeSingle();
     receiptPath = data?.storage_path ?? null;
   }
-  const { data, error } = await supabase.from('expenses').delete().eq('id', expense.id).select('id');
+  const { data, error } = await supabase.from('expenses').delete().eq('id', expense.id).eq('version', expense.version).select('id');
   if (error) throw error;
-  if (!data?.length) throw new Error('This expense could not be deleted.');
+  if (!data?.length) throw new ConflictError('This expense changed since you opened it, so it wasn’t deleted.');
   if (expense.receipt_id && receiptPath) {
     await deleteReceipt({ id: expense.receipt_id, storage_path: receiptPath });
   }

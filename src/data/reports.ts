@@ -1,3 +1,4 @@
+import { ConflictError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { CurrencyTotal, Report, ReportStatus, ReportWithRefs } from '@/types';
 import type { ReportFormValues } from '@/lib/validation';
@@ -49,30 +50,34 @@ export async function createReport(values: ReportFormValues): Promise<Report> {
   return data as Report;
 }
 
-export async function updateReport(id: string, values: ReportFormValues): Promise<Report> {
-  const { data, error } = await supabase.from('reports').update(values).eq('id', id).select('*').single();
+type Versioned = Pick<Report, 'id' | 'version'>;
+const REPORT_CHANGED = 'This report changed since you opened it. Check the latest version and try again.';
+
+export async function updateReport({ id, version }: Versioned, values: ReportFormValues): Promise<Report> {
+  const { data, error } = await supabase.from('reports').update(values).eq('id', id).eq('version', version).select('*');
   if (error) throw error;
-  return data as Report;
+  if (!data.length) throw new ConflictError(REPORT_CHANGED);
+  return data[0] as Report;
 }
 
-export async function deleteReport(id: string): Promise<void> {
-  const { data, error } = await supabase.from('reports').delete().eq('id', id).select('id');
+export async function deleteReport({ id, version }: Versioned): Promise<void> {
+  const { data, error } = await supabase.from('reports').delete().eq('id', id).eq('version', version).select('id');
   if (error) throw error;
-  if (!data?.length) throw new Error('Only draft or rejected reports can be deleted.');
+  if (!data.length) throw new ConflictError(REPORT_CHANGED);
 }
 
-export async function submitReport(id: string): Promise<void> {
-  const { error } = await supabase.rpc('submit_report', { p_id: id });
-  if (error) throw error;
-}
-
-export async function approveReport(id: string): Promise<void> {
-  const { error } = await supabase.rpc('decide_report', { p_id: id, p_approve: true });
+export async function submitReport({ id, version }: Versioned): Promise<void> {
+  const { error } = await supabase.rpc('submit_report', { p_id: id, p_version: version });
   if (error) throw error;
 }
 
-export async function rejectReport(id: string, reason: string): Promise<void> {
-  const { error } = await supabase.rpc('decide_report', { p_id: id, p_approve: false, p_reason: reason });
+export async function approveReport({ id, version }: Versioned): Promise<void> {
+  const { error } = await supabase.rpc('decide_report', { p_id: id, p_approve: true, p_version: version });
+  if (error) throw error;
+}
+
+export async function rejectReport({ id, version }: Versioned, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('decide_report', { p_id: id, p_approve: false, p_reason: reason, p_version: version });
   if (error) throw error;
 }
 

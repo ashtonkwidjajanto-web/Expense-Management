@@ -1,5 +1,12 @@
 // Turn Supabase / network errors into messages that are safe to show users.
 
+/** The record changed or disappeared after it was loaded. Nothing was saved. */
+export class ConflictError extends Error {}
+
+export function isConflict(err: unknown): boolean {
+  return err instanceof ConflictError || (err as MaybePgError | null)?.code === 'PT409';
+}
+
 interface MaybePgError {
   message?: string;
   code?: string;
@@ -22,7 +29,7 @@ export function errorMessage(err: unknown, fallback = 'Something went wrong. Try
   if (e.code && FRIENDLY_BY_CODE[e.code]) return FRIENDLY_BY_CODE[e.code];
   // Messages raised by our own database functions/triggers (P0001, 42501
   // with custom text) are written for users.
-  if ((e.code === 'P0001' || e.code === 'P0002' || e.code === '42501') && e.message) {
+  if ((e.code === 'P0001' || e.code === 'PT409' || e.code === 'P0002' || e.code === '42501') && e.message) {
     if (/permission denied|row-level security/i.test(e.message)) {
       return 'You do not have permission to do that.';
     }

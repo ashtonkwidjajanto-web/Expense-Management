@@ -27,7 +27,7 @@ export function ReceiptsPage() {
     if (!toDelete) return;
     setDeleting(true);
     try {
-      if (toDelete.expense) await deleteExpense({ id: toDelete.expense.id, receipt_id: toDelete.id });
+      if (toDelete.expense) await deleteExpense({ ...toDelete.expense, receipt_id: toDelete.id });
       else await deleteReceipt(toDelete);
       toast.success('Receipt deleted');
       setToDelete(null);

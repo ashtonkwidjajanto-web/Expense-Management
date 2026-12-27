@@ -53,6 +53,8 @@ export interface Receipt {
 
 export interface Expense {
   id: string;
+  /** Advances on every change; saves must match it. */
+  version: number;
   user_id: string;
   receipt_id: string | null;
   report_id: string | null;
@@ -79,6 +81,8 @@ export interface ExpenseWithRefs extends Expense {
 
 export interface Report {
   id: string;
+  /** Advances on every change; saves must match it. */
+  version: number;
   user_id: string;
   name: string;
   /** Snapshot of the employee's name, taken on submission. */

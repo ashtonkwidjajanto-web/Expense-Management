@@ -6,14 +6,14 @@ import { invokeFunction } from './functions';
 
 export type ReceiptLinkedExpense = Pick<
   Expense,
-  'id' | 'reviewed' | 'report_id' | 'merchant' | 'total' | 'currency' | 'transaction_date'
+  'id' | 'version' | 'reviewed' | 'report_id' | 'merchant' | 'total' | 'currency' | 'transaction_date'
 >;
 export interface ReceiptWithExpense extends Receipt {
   expense: ReceiptLinkedExpense | null;
 }
 
 const RECEIPT_SELECT =
-  '*, expense:expenses!expenses_receipt_id_user_id_fkey(id, reviewed, report_id, merchant, total, currency, transaction_date)';
+  '*, expense:expenses!expenses_receipt_id_user_id_fkey(id, version, reviewed, report_id, merchant, total, currency, transaction_date)';
 
 function normalize(row: Record<string, unknown>): ReceiptWithExpense {
   const exp = row.expense as ReceiptLinkedExpense | ReceiptLinkedExpense[] | null;

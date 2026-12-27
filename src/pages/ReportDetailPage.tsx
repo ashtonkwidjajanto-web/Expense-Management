@@ -5,9 +5,9 @@ import { canEditReport, canReviewReport, isAdmin, submissionBlocker } from '@/au
 import { assignExpensesToReport, listReportExpenses } from '@/data/expenses';
 import { approveReport, deleteReport, getReport, rejectReport, submitReport, updateReport } from '@/data/reports';
 import { buildReportCsv, downloadTextFile, safeFileName } from '@/lib/csv';
-import { errorMessage } from '@/lib/errors';
+import { errorMessage, isConflict } from '@/lib/errors';
 import { employeeName, formatDate, formatDateTime, formatPeriod, personName } from '@/lib/format';
-import { totalsByCurrency } from '@/lib/money';
+import { formatMoney, totalsByCurrency } from '@/lib/money';
 import { useAsync } from '@/lib/useAsync';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
@@ -58,6 +58,10 @@ export function ReportDetailPage() {
       else await reload({ silent: true });
     } catch (err) {
       toast.error(errorMessage(err));
+      if (isConflict(err)) {
+        setDialog(null);
+        await reload({ silent: true });
+      }
     } finally {
       setBusy(false);
     }
@@ -283,7 +287,7 @@ export function ReportDetailPage() {
           period_end: report.period_end ?? '',
         }}
         onClose={() => setDialog(null)}
-        onSave={(values) => run(() => updateReport(report.id, values), 'Report updated')}
+        onSave={(values) => run(() => updateReport(report, values), 'Report updated')}
       />
       <AddExpensesDialog
         open={dialog === 'add'}
@@ -301,22 +305,22 @@ export function ReportDetailPage() {
         message="Once submitted, the report and its expenses can’t be changed unless an administrator rejects it."
         confirmLabel="Submit report"
         loading={busy}
-        onConfirm={() => run(() => submitReport(report.id), 'Report submitted')}
+        onConfirm={() => run(() => submitReport(report), 'Report submitted')}
         onCancel={() => setDialog(null)}
       />
       <ConfirmDialog
         open={dialog === 'approve'}
         title="Approve this report?"
-        message={`${employee}’s report will be approved and locked.`}
+        message={`You’re approving ${totals.map((t) => formatMoney(t.total, t.currency) + ' ' + t.currency).join(' and ')} across ${expenses.length} expense${expenses.length === 1 ? '' : 's'} for ${employee}. The report will be locked.`}
         confirmLabel="Approve report"
         loading={busy}
-        onConfirm={() => run(() => approveReport(report.id), 'Report approved')}
+        onConfirm={() => run(() => approveReport(report), 'Report approved')}
         onCancel={() => setDialog(null)}
       />
       <RejectDialog
         open={dialog === 'reject'}
         onClose={() => setDialog(null)}
-        onReject={(reason) => run(() => rejectReport(report.id, reason), 'Report rejected')}
+        onReject={(reason) => run(() => rejectReport(report, reason), 'Report rejected')}
       />
       <ConfirmDialog
         open={dialog === 'delete'}
@@ -325,7 +329,7 @@ export function ReportDetailPage() {
         confirmLabel="Delete report"
         destructive
         loading={busy}
-        onConfirm={() => run(() => deleteReport(report.id), 'Report deleted', () => navigate('/reports'))}
+        onConfirm={() => run(() => deleteReport(report), 'Report deleted', () => navigate('/reports'))}
         onCancel={() => setDialog(null)}
       />
     </>

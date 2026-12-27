@@ -8,7 +8,7 @@ import { DEFAULT_FILTERS, filterExpenses, sortExpenses } from '@/features/expens
 import type { ExpenseWithRefs } from '@/types';
 
 const expense = (patch: Partial<ExpenseWithRefs> = {}): ExpenseWithRefs => ({
-  id: 'e1', user_id: 'u1', receipt_id: null, report_id: null, merchant: 'Cafe', transaction_date: '2026-01-02',
+  id: 'e1', version: 1, user_id: 'u1', receipt_id: null, report_id: null, merchant: 'Cafe', transaction_date: '2026-01-02',
   currency: 'CAD', subtotal: 10, tax: 1, tip: null, discount: null, total: 11, category: 'Meals',
   business_purpose: null, notes: null, reviewed: true, created_at: '', updated_at: '', report: null, ...patch,
 });
