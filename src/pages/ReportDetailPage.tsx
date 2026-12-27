@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
-import { canEditReport, canReviewReport, isAdmin, submissionBlocker } from '@/auth/permissions';
+import { canEditReport, canReviewReport, exportBlocker, isAdmin, submissionBlocker } from '@/auth/permissions';
 import { listReportExpenses, removeExpenseFromReport } from '@/data/expenses';
 import { approveReport, deleteReport, getReport, loadReportForExport, rejectReport, submitReport, updateReport } from '@/data/reports';
 import { downloadTextFile } from '@/lib/csv';
@@ -20,6 +20,7 @@ import { Flag, Money, PageHeader, Panel, Section } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { ReportStatusBadge, ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
+import { useLists } from '@/features/lists/useLists';
 import { AddExpensesDialog } from '@/features/reports/AddExpensesDialog';
 import { RejectDialog } from '@/features/reports/RejectDialog';
 import { ReportFormDialog } from '@/features/reports/ReportFormDialog';
@@ -31,6 +32,7 @@ export function ReportDetailPage() {
   const { user, profile } = useCurrentUser();
   const navigate = useNavigate();
   const toast = useToast();
+  const lists = useLists();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
 
@@ -79,8 +81,9 @@ export function ReportDetailPage() {
   async function download(kind: ExportKind) {
     setBusy(true);
     try {
+      if (!lists.ready) throw new Error('Category and factory names haven’t loaded, so no file was created. Refresh the page and try again.');
       const current = await loadReportForExport(id);
-      const file = prepareExport(kind, current.report, current.expenses);
+      const file = prepareExport(kind, current.report, current.expenses, lists);
       downloadTextFile(file.filename, file.content);
       toast.success(kind === 'normal' ? 'Report exported' : 'Exception file downloaded');
     } catch (err) {
@@ -110,7 +113,7 @@ export function ReportDetailPage() {
             <Button onClick={() => download('normal')} disabled={expenses.length === 0 || busy}>
               Export CSV
             </Button>
-            {blocker && expenses.length > 0 && (
+            {exportBlocker(expenses, report) && expenses.length > 0 && (
               <Button onClick={() => download('exceptions')} disabled={busy}>
                 Download exceptions
               </Button>
@@ -188,7 +191,7 @@ export function ReportDetailPage() {
                   <tr>
                     <th>Date</th>
                     <th>Merchant</th>
-                    <th>Category</th>
+                    <th>Category and factory</th>
                     <th>Purpose</th>
                     <th className="text-right">Amount</th>
                     {editable && <th>Review</th>}
@@ -207,7 +210,10 @@ export function ReportDetailPage() {
                           {e.merchant || 'Untitled'}
                         </Link>
                       </td>
-                      <td className="whitespace-nowrap">{e.category ?? '—'}</td>
+                      <td className="whitespace-nowrap">
+                        {lists.categoryName(e.category) || '—'}
+                        {e.factory ? <span className="block text-xs text-ink-soft">{lists.factoryName(e.factory)}</span> : <Flag>No factory</Flag>}
+                      </td>
                       <td className="max-w-[14rem] text-ink-soft">
                         <span className="block truncate">{e.business_purpose || e.notes || '—'}</span>
                         {e.mismatch_reason && <span className="block text-xs text-warn">Difference: {e.mismatch_reason}</span>}

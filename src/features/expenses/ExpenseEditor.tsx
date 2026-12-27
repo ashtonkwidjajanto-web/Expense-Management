@@ -19,6 +19,7 @@ import { ExtractionStatusBadge, ReportStatusBadge, ReviewStatusBadge } from '@/c
 import { useToast } from '@/components/ui/Toast';
 import { ReceiptPreview } from '@/features/receipts/ReceiptPreview';
 import type { ExpenseInput, ExpenseWithRefs } from '@/types';
+import { useLists } from '@/features/lists/useLists';
 import { ExpenseForm } from './ExpenseForm';
 
 interface ExpenseEditorProps {
@@ -385,7 +386,13 @@ function ConflictNotice({
   onLeave: () => void;
 }) {
   const fields = (Object.keys(FIELD_LABELS) as Array<keyof ExpenseInput>).filter((f) => f in theirs || f in mine);
-  const show = (v: unknown) => (v === null || v === undefined || v === '' ? 'blank' : typeof v === 'number' ? v.toFixed(2) : String(v));
+  const lists = useLists();
+  const show = (f: keyof ExpenseInput, v: unknown) => {
+    if (v === null || v === undefined || v === '') return 'blank';
+    if (f === 'category') return lists.categoryName(String(v));
+    if (f === 'factory') return lists.factoryName(String(v));
+    return typeof v === 'number' ? v.toFixed(2) : String(v);
+  };
   return (
     <div className="mb-4 rounded-md bg-warn-tint px-3 py-3 text-sm text-ink" role="alert">
       <p className="font-medium text-warn">
@@ -405,8 +412,8 @@ function ConflictNotice({
             {fields.map((f) => (
               <tr key={f} className={f in theirs && f in mine ? 'font-semibold text-danger' : ''}>
                 <td className="py-1 pr-2">{FIELD_LABELS[f]}</td>
-                <td className="break-words py-1 pr-2">{f in theirs ? show(theirs[f]) : 'not changed'}</td>
-                <td className="break-words py-1">{f in mine ? show(mine[f]) : 'not changed'}</td>
+                <td className="break-words py-1 pr-2">{f in theirs ? show(f, theirs[f]) : 'not changed'}</td>
+                <td className="break-words py-1">{f in mine ? show(f, mine[f]) : 'not changed'}</td>
               </tr>
             ))}
           </tbody>

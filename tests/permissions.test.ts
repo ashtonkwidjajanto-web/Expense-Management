@@ -22,12 +22,13 @@ describe('report permissions', () => {
   it('explains why a report cannot be submitted', () => {
     const dec = { period_start: '2026-12-01', period_end: '2026-12-31' };
     const on = (transaction_date: string, reviewed = true) => ({
-      transaction_date, reviewed, subtotal: null, tax: null, tip: null, discount: null, total: 5, mismatch_reason: null,
+      transaction_date, reviewed, factory: 'F1', subtotal: null, tax: null, tip: null, discount: null, total: 5, mismatch_reason: null,
     });
     expect(submissionBlocker([{ ...on('2026-12-05'), subtotal: 1 }], dec)).toMatch(/don’t add up/);
     expect(submissionBlocker([], dec)).toMatch(/at least one/);
     expect(submissionBlocker([on('2026-12-05', false), on('2026-12-05')], dec)).toMatch(/1 expense still needs/);
     expect(submissionBlocker([on('2026-11-30'), on('2027-01-01')], dec)).toMatch(/2 expenses are dated outside/);
+    expect(submissionBlocker([{ ...on('2026-12-05'), factory: null }], dec)).toMatch(/1 expense has no factory/);
     expect(submissionBlocker([on('2026-12-01'), on('2026-12-31')], dec)).toBeNull();
   });
 });

@@ -1,12 +1,15 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { findAmountInconsistencies } from '@shared/extraction';
-import { COMMON_CURRENCIES, EXPENSE_CATEGORIES } from '@/config/app';
+import { COMMON_CURRENCIES } from '@/config/app';
 import { amountProblem, amountsMismatch, parseAmountInput } from '@/lib/money';
 import { mergeTyping } from '@/lib/merge';
 import { useUnsavedChanges } from '@/lib/unsaved';
 import { expenseSchema, fieldErrors, type ExpenseFormValues } from '@/lib/validation';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
-import type { ExpenseInput, ExtractedData } from '@/types';
+import { ErrorState } from '@/components/ui/EmptyState';
+import { ListOptions } from '@/features/lists/ListOptions';
+import { useLists } from '@/features/lists/useLists';
+import type { ExpenseInput, ExtractedData, ListItem } from '@/types';
 
 type AmountKey = 'subtotal' | 'tax' | 'tip' | 'discount' | 'total';
 const AMOUNT_FIELDS: Array<{ key: AmountKey; label: string }> = [
@@ -31,11 +34,14 @@ function toFormState(v: Partial<ExpenseInput>): FormState {
     discount: amt(v.discount),
     total: amt(v.total),
     category: s(v.category),
+    factory: s(v.factory),
     business_purpose: s(v.business_purpose),
     notes: s(v.notes),
     mismatch_reason: s(v.mismatch_reason),
   };
 }
+
+const describe = (items: ListItem[], code: string) => items.find((i) => i.code === code)?.description || undefined;
 
 interface ExpenseFormProps {
   /** Saved values. If they change while the form is open, fields the user edited keep their typing. */
@@ -50,6 +56,7 @@ interface ExpenseFormProps {
 }
 
 export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, actions, id }: ExpenseFormProps) {
+  const lists = useLists();
   const saved = toFormState(initial);
   const [opened, setOpened] = useState<FormState>(saved);
   const [typed, setTyped] = useState<FormState>(saved);
@@ -87,9 +94,10 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
   function hint(key: keyof ExpenseInput): string | undefined {
     const scanned = extracted && key in extracted ? extracted[key as keyof ExtractedData['fields']] : null;
     const scannedText = typeof scanned === 'number' ? scanned.toFixed(2) : (scanned ?? '');
-    if (scannedText && scannedText !== form[key]) return `Read from receipt: ${scannedText}`;
+    const label = key === 'category' ? lists.categoryName : key === 'factory' ? lists.factoryName : String;
+    if (scannedText && scannedText !== form[key]) return `Read from receipt: ${label(scannedText)}`;
     const other = overlaps[key];
-    if (other !== undefined && other !== form[key]) return `Latest saved: ${other || 'blank'}`;
+    if (other !== undefined && other !== form[key]) return `Latest saved: ${other ? label(other) : 'blank'}`;
     return undefined;
   }
 
@@ -106,6 +114,7 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
       currency: form.currency,
       ...amounts,
       category: form.category,
+      factory: form.factory,
       business_purpose: form.business_purpose.trim() || null,
       notes: form.notes.trim() || null,
       // Dropped once the amounts add up again
@@ -142,21 +151,27 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
           )}
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Date" error={errors.transaction_date} hint={hint('transaction_date')}>
+        <Field label="Date" error={errors.transaction_date} hint={hint('transaction_date')}>
+          {(fid, d) => (
+            <Input id={fid} aria-describedby={d} type="date" value={form.transaction_date} invalid={errors.transaction_date} onChange={(e) => set('transaction_date')(e.target.value)} />
+          )}
+        </Field>
+
+        {lists.error && !readOnly && <ErrorState message={`Categories and factories couldn’t be loaded. ${lists.error}`} onRetry={() => void lists.reload()} />}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Factory" error={errors.factory} hint={hint('factory') ?? describe(lists.factories, form.factory)}>
             {(fid, d) => (
-              <Input id={fid} aria-describedby={d} type="date" value={form.transaction_date} invalid={errors.transaction_date} onChange={(e) => set('transaction_date')(e.target.value)} />
+              <Select id={fid} aria-describedby={d} value={form.factory} invalid={errors.factory} onChange={(e) => set('factory')(e.target.value)}>
+                <option value="">Choose…</option>
+                <ListOptions items={lists.factories} current={opened.factory} />
+              </Select>
             )}
           </Field>
-          <Field label="Category" error={errors.category} hint={hint('category')}>
+          <Field label="Category" error={errors.category} hint={hint('category') ?? describe(lists.categories, form.category)}>
             {(fid, d) => (
               <Select id={fid} aria-describedby={d} value={form.category} invalid={errors.category} onChange={(e) => set('category')(e.target.value)}>
                 <option value="">Choose…</option>
-                {EXPENSE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
+                <ListOptions items={lists.categories} current={opened.category} />
               </Select>
             )}
           </Field>

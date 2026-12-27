@@ -1,6 +1,8 @@
 -- 1A: a save or decision based on an old version must not go through.
 begin;
 select plan(9);
+-- Every sample expense gets a factory, which submitting requires (see 09)
+alter table public.expenses alter column factory set default 'Factory 1';
 insert into auth.users (id, email, aud, role) values
   ('14000000-0000-4000-8000-00000000000a', 'v-admin@test.local', 'authenticated', 'authenticated'),
   ('14000000-0000-4000-8000-000000000001', 'v-member@test.local', 'authenticated', 'authenticated');

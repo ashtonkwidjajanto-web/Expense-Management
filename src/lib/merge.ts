@@ -11,6 +11,7 @@ export const FIELD_LABELS: Record<keyof ExpenseInput, string> = {
   discount: 'Discount',
   total: 'Total',
   category: 'Category',
+  factory: 'Factory',
   business_purpose: 'Business purpose',
   notes: 'Notes',
   mismatch_reason: 'Reason for difference',

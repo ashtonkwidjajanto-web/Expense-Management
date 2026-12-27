@@ -58,10 +58,10 @@ it('opens a receipt straight to a usable form that never waits or polls', async 
 
 it('saves the typed details as a reviewed expense linked to the receipt', async () => {
   renderPage(<ExpenseEditor expense={null} receipt={receipt()} reload={async () => {}} returnTo="/expenses" />);
-  for (const [label, value] of [['Merchant', 'Steel Co'], ['Date', '2026-12-05'], ['Category', 'Other'], ['Total', '7.50']]) type(label, value);
+  for (const [label, value] of [['Merchant', 'Steel Co'], ['Date', '2026-12-05'], ['Category', 'Other'], ['Factory', 'F1'], ['Total', '7.50']]) type(label, value);
   fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
   await screen.findByText('Expenses page');
-  expect(createExpense).toHaveBeenCalledWith(expect.objectContaining({ merchant: 'Steel Co', total: 7.5, currency: 'CAD', receipt_id: 'r1' }));
+  expect(createExpense).toHaveBeenCalledWith(expect.objectContaining({ merchant: 'Steel Co', factory: 'F1', total: 7.5, currency: 'CAD', receipt_id: 'r1' }));
 });
 
 it('lists a new receipt as needing details', async () => {

@@ -2,6 +2,8 @@
 -- or export based on the old contents is refused.
 begin;
 select plan(15);
+-- Every sample expense gets a factory, which submitting requires (see 09)
+alter table public.expenses alter column factory set default 'Factory 1';
 insert into auth.users (id, email, aud, role) values ('18000000-0000-4000-8000-000000000001', 'e3@test.local', 'authenticated', 'authenticated');
 insert into public.reports (id, user_id, name, period_start, period_end) values
   ('18000000-0000-4000-8000-0000000000b1', '18000000-0000-4000-8000-000000000001', 'A', '2026-12-01', '2026-12-31'),

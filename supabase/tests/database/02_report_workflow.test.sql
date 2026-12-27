@@ -3,6 +3,8 @@
 -- Run with: supabase test db
 begin;
 select plan(29);
+-- Every sample expense gets a factory, which submitting requires (see 09)
+alter table public.expenses alter column factory set default 'Factory 1';
 
 insert into auth.users (id, email, aud, role) values
   ('e0000000-0000-4000-8000-00000000000a', 'wf-admin@test.local',  'authenticated', 'authenticated'),

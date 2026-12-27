@@ -70,6 +70,10 @@ values
   -- Sam — draft December travel
   ('33333333-3333-4333-8333-333333333333', 'aaaaaaa1-0000-4000-8000-000000000004', 'Northline Rail',       '2026-12-03', 'CAD',  64.00,  3.20, null, null,  67.20, 'Travel', 'Train to Vancouver office', null, true);
 
+-- Factories. The two expenses that aren't in a report are left without one.
+update public.expenses set factory = case user_id when '22222222-2222-4222-8222-222222222222' then 'Factory 1' else 'Factory 2' end
+ where report_id is not null;
+
 -- Apply report statuses
 update public.reports set status = 'submitted', submitted_at = now() - interval '20 days'
  where id = 'aaaaaaa1-0000-4000-8000-000000000001';

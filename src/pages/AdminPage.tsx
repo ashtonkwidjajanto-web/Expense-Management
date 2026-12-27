@@ -11,10 +11,11 @@ import { PageHeader, Panel, Section } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { Badge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
+import { ListManager } from '@/features/lists/ListManager';
 import { ReportsTable } from '@/features/reports/ReportsTable';
 import type { ReportStatus } from '@/types';
 
-type Tab = 'pending' | 'all' | 'team';
+type Tab = 'pending' | 'all' | 'team' | 'lists';
 
 export function AdminPage() {
   const [tab, setTab] = useState<Tab>('pending');
@@ -36,6 +37,7 @@ export function AdminPage() {
     { id: 'pending', label: `Awaiting approval (${pending.length})` },
     { id: 'all', label: 'All reports' },
     { id: 'team', label: 'Team' },
+    { id: 'lists', label: 'Categories & factories' },
   ];
 
   return (
@@ -58,7 +60,12 @@ export function AdminPage() {
         ))}
       </div>
 
-      {loading && !data ? (
+      {tab === 'lists' ? (
+        <div className="grid gap-8 lg:grid-cols-2">
+          <ListManager list="categories" title="Categories" singular="category" example="e.g. Utilities" />
+          <ListManager list="factories" title="Factories" singular="factory" example="e.g. Surrey Plant" />
+        </div>
+      ) : loading && !data ? (
         <LoadingBlock />
       ) : error ? (
         <ErrorState message={error} onRetry={() => reload()} />

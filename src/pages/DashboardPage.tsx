@@ -12,11 +12,13 @@ import { ErrorState } from '@/components/ui/EmptyState';
 import { Money, PageHeader, Panel, Section } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { ExtractionStatusBadge, NeedsDetailsBadge, ReportStatusBadge } from '@/components/ui/StatusBadge';
+import { useLists } from '@/features/lists/useLists';
 import { UploadDropzone } from '@/features/receipts/UploadDropzone';
 import { CurrencyTotals } from '@/features/reports/ReportsTable';
 
 export function DashboardPage() {
   const { user, profile } = useCurrentUser();
+  const lists = useLists();
   // Loaded separately, so one failure leaves the other sections working.
   const expenses = useAsync(() => listExpenses({ ownerId: user.id }), [user.id], { refreshOnFocus: true });
   const receipts = useAsync(() => listReceipts(user.id), [user.id], { refreshOnFocus: true });
@@ -102,7 +104,7 @@ export function DashboardPage() {
                       <Link to={`/expenses/${e.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-paper/60">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{e.merchant}</span>
-                          <span className="text-xs text-ink-soft">{formatDate(e.transaction_date)}, {e.category}</span>
+                          <span className="text-xs text-ink-soft">{formatDate(e.transaction_date)}, {lists.categoryName(e.category)}</span>
                         </span>
                         <Money amount={e.total} currency={e.currency} />
                       </Link>

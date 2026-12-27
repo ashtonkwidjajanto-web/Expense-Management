@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
 import { isAdmin } from './permissions';
 import { FullPageSpinner } from '@/components/ui/Spinner';
+import { ListsProvider } from '@/features/lists/ListsProvider';
 import { EmptyState } from '@/components/ui/EmptyState';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -19,7 +20,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       />
     );
   }
-  return <>{children}</>;
+  return <ListsProvider>{children}</ListsProvider>;
 }
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
