@@ -20,12 +20,13 @@ select results_eq($$ with u as (update public.expenses set total = 99, notes = '
   $$ values (0) $$, 'a save from the old version changes nothing');
 select is((select total from public.expenses where merchant = 'A'), 12.20, 'the correction survives');
 select throws_ok($$ update public.expenses set version = 50 where merchant = 'A' $$, '42501', null, 'users cannot set the version');
-select lives_ok($$ select public.submit_report('14000000-0000-4000-8000-0000000000b1', 1) $$, 'submitting the current version works');
+-- Version 3: created, then its expense was added and corrected (see 0007)
+select lives_ok($$ select public.submit_report('14000000-0000-4000-8000-0000000000b1', 3) $$, 'submitting the current version works');
 
 set local request.jwt.claims to '{"sub":"14000000-0000-4000-8000-00000000000a","role":"authenticated"}';
-select throws_ok($$ select public.decide_report('14000000-0000-4000-8000-0000000000b1', true, null, 1) $$, 'PT409', null,
+select throws_ok($$ select public.decide_report('14000000-0000-4000-8000-0000000000b1', true, null, 3) $$, 'PT409', null,
   'approving an outdated version is refused');
 select is((select status::text from public.reports where id = '14000000-0000-4000-8000-0000000000b1'), 'submitted', 'and the report is still waiting');
-select lives_ok($$ select public.decide_report('14000000-0000-4000-8000-0000000000b1', true, null, 2) $$, 'approving the current version works');
+select lives_ok($$ select public.decide_report('14000000-0000-4000-8000-0000000000b1', true, null, 4) $$, 'approving the current version works');
 select * from finish();
 rollback;

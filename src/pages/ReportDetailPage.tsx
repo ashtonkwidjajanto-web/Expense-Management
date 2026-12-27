@@ -35,8 +35,10 @@ export function ReportDetailPage() {
   const [busy, setBusy] = useState(false);
 
   const { data, error, loading, reload } = useAsync(async () => {
-    const [report, expenses] = await Promise.all([getReport(id), listReportExpenses(id)]);
-    return { report, expenses };
+    // Report first: if its contents change while they load, this version is already
+    // out of date and submitting is refused, rather than covering unseen changes.
+    const report = await getReport(id);
+    return { report, expenses: report ? await listReportExpenses(id) : [] };
   }, [id], { refreshOnFocus: true });
 
   const table = useVisibleRows(data?.expenses ?? []);
