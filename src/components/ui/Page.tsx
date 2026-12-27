@@ -60,3 +60,8 @@ export function Money({ amount, currency, className = '' }: { amount: number | s
     </span>
   );
 }
+
+/** Short warning shown under a table value. */
+export function Flag({ children }: { children: string }) {
+  return <span className="block text-xs font-medium text-warn">{children}</span>;
+}

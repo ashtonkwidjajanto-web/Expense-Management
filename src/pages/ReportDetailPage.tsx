@@ -7,6 +7,7 @@ import { approveReport, deleteReport, getReport, rejectReport, submitReport, upd
 import { buildReportCsv, downloadTextFile, safeFileName } from '@/lib/csv';
 import { errorMessage, isConflict } from '@/lib/errors';
 import { employeeName, formatDate, formatDateTime, formatPeriod, personName } from '@/lib/format';
+import { isOutsidePeriod } from '@/lib/period';
 import { formatMoney, totalsByCurrency } from '@/lib/money';
 import { useAsync } from '@/lib/useAsync';
 import { useVisibleRows } from '@/lib/useVisibleRows';
@@ -14,7 +15,7 @@ import { ShowMore } from '@/components/ui/ShowMore';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
-import { Money, PageHeader, Panel, Section } from '@/components/ui/Page';
+import { Flag, Money, PageHeader, Panel, Section } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { ReportStatusBadge, ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
@@ -48,7 +49,7 @@ export function ReportDetailPage() {
   const { report, expenses } = data;
   const editable = canEditReport(report, user.id);
   const reviewable = canReviewReport(report, profile);
-  const blocker = submissionBlocker(expenses);
+  const blocker = submissionBlocker(expenses, report);
   const totals = totalsByCurrency(expenses);
   const employee = employeeName(report);
 
@@ -188,7 +189,10 @@ export function ReportDetailPage() {
                 <tbody>
                   {table.visible.map((e) => (
                     <tr key={e.id}>
-                      <td className="whitespace-nowrap text-ink-soft">{formatDate(e.transaction_date)}</td>
+                      <td className="whitespace-nowrap text-ink-soft">
+                        {formatDate(e.transaction_date)}
+                        {isOutsidePeriod(e.transaction_date, report) && <Flag>Outside period</Flag>}
+                      </td>
                       <td className="max-w-[12rem]">
                         <Link to={`/expenses/${e.id}`} className="block truncate font-medium text-ink hover:underline">
                           {e.merchant || 'Untitled'}
@@ -228,7 +232,8 @@ export function ReportDetailPage() {
           <ShowMore shown={table.visible.length} hidden={table.hidden} onClick={table.showMore} />
           {editable && blocker && expenses.length > 0 && (
             <p className="mt-3 text-sm text-warn">
-              {blocker} Open each expense marked “Needs review” to confirm it.
+              {blocker}
+              {expenses.some((e) => !e.reviewed) && ' Open each expense marked “Needs review” to confirm it.'}
             </p>
           )}
         </Section>
@@ -307,7 +312,7 @@ export function ReportDetailPage() {
       <AddExpensesDialog
         open={dialog === 'add'}
         ownerId={user.id}
-        reportId={report.id}
+        report={report}
         onClose={() => setDialog(null)}
         onAdded={() => {
           setDialog(null);

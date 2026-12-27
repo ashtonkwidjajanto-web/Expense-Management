@@ -4,7 +4,9 @@ import { listReportExpenses } from '@/data/expenses';
 import { getReport } from '@/data/reports';
 import { employeeName, formatDate, formatDateTime, formatPeriod, personName } from '@/lib/format';
 import { formatAmountPlain, formatMoney, totalsByCurrency } from '@/lib/money';
+import { isOutsidePeriod } from '@/lib/period';
 import { useAsync } from '@/lib/useAsync';
+import { Flag } from '@/components/ui/Page';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/EmptyState';
 import { LoadingBlock } from '@/components/ui/Spinner';
@@ -103,7 +105,10 @@ export function ReportPrintPage() {
           <tbody>
             {expenses.map((e) => (
               <tr key={e.id} className="break-inside-avoid border-b border-line align-top">
-                <td className="whitespace-nowrap py-2 pr-2">{formatDate(e.transaction_date)}</td>
+                <td className="whitespace-nowrap py-2 pr-2">
+                  {formatDate(e.transaction_date)}
+                  {isOutsidePeriod(e.transaction_date, report) && <Flag>Outside period</Flag>}
+                </td>
                 <td className="py-2 pr-2 font-medium">{e.merchant}</td>
                 <td className="py-2 pr-2">{e.category}</td>
                 <td className="py-2 pr-2 text-ink-soft">{[e.business_purpose, e.notes].filter(Boolean).join(' — ')}</td>
