@@ -1,4 +1,5 @@
 import { ConflictError } from '@/lib/errors';
+import { listReportExpenses } from './expenses';
 import { chunk, fetchAll } from './fetchAll';
 import { supabase } from '@/lib/supabase';
 import type { CurrencyTotal, Expense, Report, ReportStatus, ReportWithRefs } from '@/types';
@@ -70,6 +71,21 @@ export async function createReportWithExpenses(
   });
   if (error) throw error;
   return data as string;
+}
+
+/**
+ * The report and its expenses as saved right now. Refuses if the report itself
+ * changed while its expenses were loading.
+ */
+export async function loadReportForExport(id: string): Promise<{ report: ReportWithRefs; expenses: Expense[] }> {
+  const before = await getReport(id);
+  if (!before) throw new Error('This report was deleted. No file was created.');
+  const expenses = await listReportExpenses(id);
+  const after = await getReport(id);
+  if (after?.version !== before.version) {
+    throw new ConflictError('This report changed while the export was loading. No file was created. Try again.');
+  }
+  return { report: before, expenses };
 }
 
 type Versioned = Pick<Report, 'id' | 'version'>;

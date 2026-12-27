@@ -50,9 +50,9 @@ describe('CSV export', () => {
     expect(csvCell('a\nb')).toBe('"a\nb"');
   });
   it('writes the required columns in order', () => {
-    const [head, row] = buildReportCsv({ name: 'Trip' }, 'Maria', [expense({ merchant: '=HYPERLINK("x")', notes: 'n' })]).split('\r\n');
+    const [head, row] = buildReportCsv({ name: 'Trip', status: 'draft', period_start: '2026-01-01', period_end: '2026-01-31' }, 'Maria', [expense({ merchant: '=HYPERLINK("x")', notes: 'n' })]).split('\r\n');
     expect(head).toBe(REPORT_CSV_HEADERS.join(','));
-    expect(row).toBe('Trip,Maria,2026-01-02,"\'=HYPERLINK(""x"")",Meals,n,10.00,1.00,,,11.00,CAD');
+    expect(row).toBe('Trip,Maria,2026-01-02,"\'=HYPERLINK(""x"")",Meals,n,10.00,1.00,,,11.00,CAD,e1,draft,2026-01-01,2026-01-31,');
   });
 });
 

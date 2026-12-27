@@ -3,8 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
 import { canEditReport, canReviewReport, isAdmin, submissionBlocker } from '@/auth/permissions';
 import { listReportExpenses, removeExpenseFromReport } from '@/data/expenses';
-import { approveReport, deleteReport, getReport, rejectReport, submitReport, updateReport } from '@/data/reports';
-import { buildReportCsv, downloadTextFile, safeFileName } from '@/lib/csv';
+import { approveReport, deleteReport, getReport, loadReportForExport, rejectReport, submitReport, updateReport } from '@/data/reports';
+import { downloadTextFile } from '@/lib/csv';
+import { prepareExport, type ExportKind } from '@/lib/export';
 import { errorMessage, isConflict } from '@/lib/errors';
 import { employeeName, formatDate, formatDateTime, formatPeriod, personName } from '@/lib/format';
 import { isOutsidePeriod } from '@/lib/period';
@@ -73,16 +74,17 @@ export function ReportDetailPage() {
   }
 
   /** Export what is saved now, not what this tab loaded earlier. */
-  async function exportCsv() {
+  async function download(kind: ExportKind) {
     setBusy(true);
     try {
-      const [current, rows] = await Promise.all([getReport(id), listReportExpenses(id)]);
-      if (!current) throw new Error('This report was deleted.');
-      downloadTextFile(`${safeFileName(current.name)}.csv`, buildReportCsv(current, employeeName(current), rows));
-      await reload({ silent: true });
+      const current = await loadReportForExport(id);
+      const file = prepareExport(kind, current.report, current.expenses);
+      downloadTextFile(file.filename, file.content);
+      toast.success(kind === 'normal' ? 'Report exported' : 'Exception file downloaded');
     } catch (err) {
       toast.error(errorMessage(err, 'The export failed. No file was created. Try again.'));
     } finally {
+      await reload({ silent: true });
       setBusy(false);
     }
   }
@@ -103,9 +105,14 @@ export function ReportDetailPage() {
         }
         actions={
           <>
-            <Button onClick={exportCsv} disabled={expenses.length === 0 || busy}>
+            <Button onClick={() => download('normal')} disabled={expenses.length === 0 || busy}>
               Export CSV
             </Button>
+            {blocker && expenses.length > 0 && (
+              <Button onClick={() => download('exceptions')} disabled={busy}>
+                Download exceptions
+              </Button>
+            )}
             <a href={`/reports/${report.id}/print`} target="_blank" rel="noopener" className={buttonClasses('secondary')}>
               Print or save PDF
             </a>
@@ -234,7 +241,7 @@ export function ReportDetailPage() {
             </Panel>
           )}
           <ShowMore shown={table.visible.length} hidden={table.hidden} onClick={table.showMore} />
-          {editable && blocker && expenses.length > 0 && (
+          {blocker && expenses.length > 0 && (
             <p className="mt-3 text-sm text-warn">
               {blocker}
               {expenses.some((e) => !e.reviewed) && ' Open each expense marked “Needs review” to confirm it.'}

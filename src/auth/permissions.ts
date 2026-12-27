@@ -1,7 +1,7 @@
 // UI-level permission checks. These only decide what the interface shows;
 // the database (RLS, grants, triggers) is the real enforcement.
-import { amountsMismatch } from '@/lib/money';
 import { isOutsidePeriod } from '@/lib/period';
+import { isUnexplained, type CheckedExpense, type Period } from '@/lib/problems';
 import type { Expense, Profile, Report, ReportStatus } from '@/types';
 
 export const LOCKED_STATUSES: ReadonlyArray<ReportStatus> = ['submitted', 'approved'];
@@ -43,21 +43,23 @@ export function canEditExpense(
   return !!userId && expense.user_id === userId && !isReportLocked(reportStatus);
 }
 
-/** Why a report can't be submitted yet, or null if it can. */
-export function submissionBlocker(
-  expenses: ReadonlyArray<Pick<Expense, 'reviewed' | 'transaction_date' | 'subtotal' | 'tax' | 'tip' | 'discount' | 'total' | 'mismatch_reason'>>,
-  period: Pick<Report, 'period_start' | 'period_end'>,
-): string | null {
+/** Why a report can't be submitted or exported yet, or null if it can. */
+export function submissionBlocker(expenses: ReadonlyArray<CheckedExpense>, period: Period): string | null {
   if (expenses.length === 0) return 'Add at least one expense before submitting.';
-  const unreviewed = expenses.filter((e) => e.reviewed === false).length;
+  const count = (test: (e: CheckedExpense) => boolean) => expenses.filter(test).length;
+
+  const unreviewed = count((e) => !e.reviewed);
   if (unreviewed > 0) {
     return `${unreviewed} expense${unreviewed === 1 ? '' : 's'} still need${unreviewed === 1 ? 's' : ''} review.`;
   }
-  const outside = expenses.filter((e) => isOutsidePeriod(e.transaction_date, period)).length;
+  const undated = count((e) => !e.transaction_date);
+  if (undated > 0) return `${undated} expense${undated === 1 ? ' has' : 's have'} no date.`;
+
+  const outside = count((e) => isOutsidePeriod(e.transaction_date, period));
   if (outside > 0) {
     return `${outside} expense${outside === 1 ? ' is' : 's are'} dated outside the reporting period. Remove ${outside === 1 ? 'it' : 'them'} or change the period.`;
   }
-  const unexplained = expenses.filter((e) => amountsMismatch(e) && !e.mismatch_reason).length;
+  const unexplained = count(isUnexplained);
   if (unexplained > 0) {
     return `${unexplained} expense${unexplained === 1 ? ' has' : 's have'} amounts that don’t add up. Correct them or explain the difference.`;
   }

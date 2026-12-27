@@ -1,0 +1,3 @@
+﻿Report name,Employee name,Transaction date,Merchant,Category,Business purpose or notes,Subtotal,Tax,Tip,Discount,Total amount,Currency
+QA TEMP M6 audit,QA Member,2026-11-30,QA TEMP M6 B,Office Supplies,Temporary date check,,,,,4.55,USD
+QA TEMP M6 audit,QA Member,2026-12-26,QA TEMP M6 A,Other,"QA only — QA second tab, 工廠 ""A""",10.00,1.20,2.00,1.00,12.20,CAD
