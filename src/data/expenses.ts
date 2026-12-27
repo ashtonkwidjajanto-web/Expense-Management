@@ -60,12 +60,7 @@ export async function listReportExpenses(reportId: string): Promise<Expense[]> {
       .select('currency, total, expense_count')
       .eq('report_id', reportId);
     if (error) throw error;
-    const expected = {
-      count: data.reduce((n, t) => n + Number(t.expense_count), 0),
-      totals: data
-        .filter((t) => t.currency)
-        .map((t) => ({ currency: t.currency as string, total: Number(t.total), count: Number(t.expense_count) })),
-    };
+    const expected = data.map((g) => ({ currency: g.currency, count: Number(g.expense_count), total: g.total }));
     if (isComplete(rows, expected)) return rows.sort((a, b) => -newestFirst(a, b));
   }
   throw new Error('This report couldn’t be loaded completely, so its totals aren’t shown. Try again.');

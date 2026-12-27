@@ -28,17 +28,36 @@ describe('fetchAll', () => {
 });
 
 describe('isComplete', () => {
-  const expected = { count: 1001, totals: [{ currency: 'CAD', total: 100.1, count: 1001 }] };
-  it('accepts a full match and rejects missing rows, duplicates or wrong totals', () => {
-    const rows = all(1001);
+  const row = (id: string, currency: string | null, total: number | null) => ({ id, currency, total });
+
+  it.each([1, 999, 1000, 1001, 6000, 10000])('accepts a full match of %i rows and rejects a missing one', (n) => {
+    const rows = all(n);
+    const expected = [{ currency: 'CAD', count: n, total: n / 10 }];
     expect(isComplete(rows, expected)).toBe(true);
-    expect(isComplete(rows.slice(0, 1000), expected)).toBe(false);
-    expect(isComplete([...rows.slice(0, 1000), rows[0]], expected)).toBe(false);
-    expect(isComplete(rows.map((r, i) => (i ? r : { ...r, total: 9 })), expected)).toBe(false);
+    expect(isComplete(rows.slice(1), expected)).toBe(false);
   });
-  it('counts expenses that have no amount yet', () => {
-    expect(isComplete([{ id: 'a', currency: null, total: null }], { count: 1, totals: [] })).toBe(true);
+  it('rejects duplicates and wrong totals', () => {
+    const expected = [{ currency: 'CAD', count: 2, total: 20 }];
+    expect(isComplete([row('a', 'CAD', 10), row('b', 'CAD', 10)], expected)).toBe(true);
+    expect(isComplete([row('a', 'CAD', 10), row('a', 'CAD', 10)], expected)).toBe(false);
+    expect(isComplete([row('a', 'CAD', 10), row('b', 'CAD', 10.01)], expected)).toBe(false);
   });
+  it('rejects the wrong number of expenses per currency even when every total matches (E2)', () => {
+    const rows = [row('a', 'CAD', 10), row('b', 'CAD', 10), row('c', 'USD', 20)];
+    expect(isComplete(rows, [{ currency: 'USD', count: 2, total: 20 }, { currency: 'CAD', count: 1, total: 20 }])).toBe(false);
+    expect(isComplete(rows, [{ currency: 'USD', count: 1, total: 20 }, { currency: 'CAD', count: 2, total: 20 }])).toBe(true);
+  });
+  it('checks currencies whose total is zero', () => {
+    const rows = [row('a', 'CAD', 5), row('b', 'USD', 0)];
+    expect(isComplete(rows, [{ currency: 'CAD', count: 1, total: 5 }, { currency: 'USD', count: 1, total: 0 }])).toBe(true);
+    expect(isComplete(rows, [{ currency: 'CAD', count: 1, total: 5 }, { currency: 'EUR', count: 1, total: 0 }])).toBe(false);
+  });
+  it('counts expenses with no amount or no currency', () => {
+    const rows = [row('a', 'CAD', 5), row('b', 'CAD', null), row('c', null, null)];
+    expect(isComplete(rows, [{ currency: 'CAD', count: 2, total: 5 }, { currency: null, count: 1, total: null }])).toBe(true);
+    expect(isComplete(rows, [{ currency: 'CAD', count: 1, total: 5 }, { currency: null, count: 2, total: null }])).toBe(false);
+  });
+  it('accepts an empty report', () => expect(isComplete([], [])).toBe(true));
 });
 
 it('chunks long lists', () => expect(chunk([1, 2, 3], 2)).toEqual([[1, 2], [3]]));
