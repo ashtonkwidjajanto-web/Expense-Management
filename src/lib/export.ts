@@ -1,6 +1,6 @@
-import { submissionBlocker } from '@/auth/permissions';
+import { exportBlocker } from '@/auth/permissions';
 import type { Expense, ReportWithRefs } from '@/types';
-import { buildExceptionCsv, buildReportCsv, safeFileName } from './csv';
+import { buildExceptionCsv, buildReportCsv, safeFileName, type ListNames } from './csv';
 import { employeeName } from './format';
 import { expenseProblems } from './problems';
 
@@ -15,6 +15,7 @@ export function prepareExport(
   kind: ExportKind,
   report: ReportWithRefs,
   expenses: ReadonlyArray<Expense>,
+  names: ListNames,
 ): { filename: string; content: string } {
   if (expenses.length === 0) throw new Error('This report has no expenses to export.');
   const name = safeFileName(report.name);
@@ -23,10 +24,10 @@ export function prepareExport(
     if (!expenses.some((e) => expenseProblems(e, report).length > 0)) {
       throw new Error('This report has no problems now. Use Export CSV instead.');
     }
-    return { filename: `EXCEPTIONS-DO-NOT-IMPORT-${name}.csv`, content: buildExceptionCsv(report, employeeName(report), expenses) };
+    return { filename: `EXCEPTIONS-DO-NOT-IMPORT-${name}.csv`, content: buildExceptionCsv(report, employeeName(report), expenses, names) };
   }
 
-  const blocker = submissionBlocker(expenses, report);
+  const blocker = exportBlocker(expenses, report);
   if (blocker) throw new Error(`No file was created. ${blocker}`);
-  return { filename: `${name}.csv`, content: buildReportCsv(report, employeeName(report), expenses) };
+  return { filename: `${name}.csv`, content: buildReportCsv(report, employeeName(report), expenses, names) };
 }

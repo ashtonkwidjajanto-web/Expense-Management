@@ -66,7 +66,9 @@ export interface Expense {
   tip: number | null;
   discount: number | null;
   total: number | null;
+  /** Codes from the categories and factories lists; show their names, not these. */
   category: string | null;
+  factory: string | null;
   business_purpose: string | null;
   notes: string | null;
   /** Why the amounts don't add up to the total, when they don't. */
@@ -106,6 +108,18 @@ export interface ReportWithRefs extends Report {
   reviewer: PersonRef | null;
 }
 
+export type ListName = 'categories' | 'factories';
+
+export interface ListItem {
+  /** Permanent. Expenses store this. */
+  code: string;
+  /** What people see. Can be changed at any time. */
+  name: string;
+  description: string;
+  active: boolean;
+  sort: number;
+}
+
 export interface CurrencyTotal {
   currency: string;
   total: number;
@@ -124,6 +138,7 @@ export type ExpenseInput = Pick<
   | 'discount'
   | 'total'
   | 'category'
+  | 'factory'
   | 'business_purpose'
   | 'notes'
   | 'mismatch_reason'

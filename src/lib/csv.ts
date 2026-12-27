@@ -29,18 +29,23 @@ export function toCsv(rows: Array<Array<string | number | null | undefined>>): s
 export const REPORT_CSV_HEADERS = [
   'Report name', 'Employee name', 'Transaction date', 'Merchant', 'Category',
   'Business purpose or notes', 'Subtotal', 'Tax', 'Tip', 'Discount', 'Total amount', 'Currency',
-  'Expense ID', 'Report status', 'Period start', 'Period end', 'Difference explanation',
+  'Expense ID', 'Report status', 'Period start', 'Period end', 'Difference explanation', 'Factory',
 ];
+
+export interface ListNames {
+  categoryName: (code: string | null) => string;
+  factoryName: (code: string | null) => string;
+}
 
 type CsvReport = Pick<Report, 'name' | 'status' | 'period_start' | 'period_end'>;
 
-function expenseRow(report: CsvReport, employeeName: string, e: Expense) {
+function expenseRow(report: CsvReport, employeeName: string, e: Expense, names: ListNames) {
   return [
     report.name,
     employeeName,
     e.transaction_date ?? '',
     e.merchant ?? '',
-    e.category ?? '',
+    names.categoryName(e.category),
     [e.business_purpose, e.notes].filter((v) => v && v.trim()).join(' — '),
     // Amounts are formatted strings like "12.50" — never formula triggers.
     formatAmountPlain(e.subtotal),
@@ -54,18 +59,19 @@ function expenseRow(report: CsvReport, employeeName: string, e: Expense) {
     report.period_start ?? '',
     report.period_end ?? '',
     e.mismatch_reason ?? '',
+    names.factoryName(e.factory) || 'Unassigned',
   ];
 }
 
-export function buildReportCsv(report: CsvReport, employeeName: string, expenses: ReadonlyArray<Expense>): string {
-  return toCsv([REPORT_CSV_HEADERS, ...expenses.map((e) => expenseRow(report, employeeName, e))]);
+export function buildReportCsv(report: CsvReport, employeeName: string, expenses: ReadonlyArray<Expense>, names: ListNames): string {
+  return toCsv([REPORT_CSV_HEADERS, ...expenses.map((e) => expenseRow(report, employeeName, e, names))]);
 }
 
 /** Every expense in the report, with what's wrong in the first column (blank when fine). */
-export function buildExceptionCsv(report: CsvReport, employeeName: string, expenses: ReadonlyArray<Expense>): string {
+export function buildExceptionCsv(report: CsvReport, employeeName: string, expenses: ReadonlyArray<Expense>, names: ListNames): string {
   return toCsv([
     ['Problem', ...REPORT_CSV_HEADERS],
-    ...expenses.map((e) => [expenseProblems(e, report).join('; '), ...expenseRow(report, employeeName, e)]),
+    ...expenses.map((e) => [expenseProblems(e, report).join('; '), ...expenseRow(report, employeeName, e, names)]),
   ]);
 }
 

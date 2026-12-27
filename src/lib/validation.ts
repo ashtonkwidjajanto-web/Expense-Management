@@ -1,7 +1,6 @@
 // Form validation schemas (client-side). The database re-checks everything.
 import { z } from 'zod';
 import { amountsMismatch } from '@/lib/money';
-import { EXPENSE_CATEGORIES } from '@/config/app';
 
 const amount = z
   .number({ error: 'Enter a valid amount' })
@@ -25,7 +24,9 @@ export const expenseSchema = z.object({
   tip: amount,
   discount: amount,
   total: amount.refine((v) => v !== null, 'Total is required'),
-  category: z.enum(EXPENSE_CATEGORIES, { error: 'Choose a category' }),
+  // The database checks these against the lists
+  category: z.string().min(1, 'Choose a category'),
+  factory: z.string().min(1, 'Choose a factory'),
   business_purpose: z.string().trim().max(500).nullable(),
   notes: z.string().trim().max(2000).nullable(),
   mismatch_reason: z.string().trim().max(500).nullable(),

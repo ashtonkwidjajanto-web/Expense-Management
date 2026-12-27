@@ -10,12 +10,14 @@ import { Flag, Money } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
+import { useLists } from '@/features/lists/useLists';
 import type { ExpenseWithRefs, Report } from '@/types';
 
 export function AddExpensesDialog({
   open, ownerId, report, onClose, onAdded,
 }: { open: boolean; ownerId: string; report: Pick<Report, 'id' | 'period_start' | 'period_end'>; onClose: () => void; onAdded: () => void }) {
   const toast = useToast();
+  const lists = useLists();
   const [expenses, setExpenses] = useState<ExpenseWithRefs[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -84,7 +86,7 @@ export function AddExpensesDialog({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-ink">{e.merchant || 'Untitled'}</span>
                   <span className="text-xs text-ink-soft">
-                    {formatDate(e.transaction_date)}, {e.category ?? 'no category'}
+                    {formatDate(e.transaction_date)}, {lists.categoryName(e.category) || 'no category'}
                     {isOutsidePeriod(e.transaction_date, report) && <Flag>Outside period</Flag>}
                   </span>
                 </span>

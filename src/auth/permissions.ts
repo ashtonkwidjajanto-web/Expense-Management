@@ -43,8 +43,20 @@ export function canEditExpense(
   return !!userId && expense.user_id === userId && !isReportLocked(reportStatus);
 }
 
-/** Why a report can't be submitted or exported yet, or null if it can. */
+/** Why a report can't be submitted yet, or null if it can. */
 export function submissionBlocker(expenses: ReadonlyArray<CheckedExpense>, period: Period): string | null {
+  const blocker = exportBlocker(expenses, period);
+  if (blocker) return blocker;
+  const missing = expenses.filter((e) => !e.factory).length;
+  return missing > 0 ? `${missing} expense${missing === 1 ? ' has' : 's have'} no factory. Open ${missing === 1 ? 'it' : 'them'} and choose one.` : null;
+}
+
+/**
+ * Why a report can't be exported normally, or null if it can. A missing factory
+ * doesn't count: approved reports from before factories existed are locked, so it
+ * could never be fixed. Those rows are exported as "Unassigned".
+ */
+export function exportBlocker(expenses: ReadonlyArray<CheckedExpense>, period: Period): string | null {
   if (expenses.length === 0) return 'Add at least one expense before submitting.';
   const count = (test: (e: CheckedExpense) => boolean) => expenses.filter(test).length;
 

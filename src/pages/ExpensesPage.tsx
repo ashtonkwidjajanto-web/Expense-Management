@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
 import { isAdmin, isReportLocked } from '@/auth/permissions';
-import { EXPENSE_CATEGORIES } from '@/config/app';
 import { listExpenses } from '@/data/expenses';
 import { formatDate, personName } from '@/lib/format';
 import { totalsByCurrency } from '@/lib/money';
@@ -17,12 +16,14 @@ import { LoadingBlock } from '@/components/ui/Spinner';
 import { ReportStatusBadge, ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import {
   DEFAULT_FILTERS,
+  NO_FACTORY,
   filterExpenses,
   sortExpenses,
   type ExpenseFilters,
   type SortDir,
   type SortKey,
 } from '@/features/expenses/filtering';
+import { useLists } from '@/features/lists/useLists';
 import { AddToReportDialog } from '@/features/reports/AddToReportDialog';
 
 export function ExpensesPage() {
@@ -30,6 +31,7 @@ export function ExpensesPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const admin = isAdmin(profile);
+  const lists = useLists();
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [filters, setFilters] = useState<ExpenseFilters>(() => ({
     ...DEFAULT_FILTERS,
@@ -46,8 +48,8 @@ export function ExpensesPage() {
   );
 
   const rows = useMemo(
-    () => sortExpenses(filterExpenses(data ?? [], filters), sort.key, sort.dir),
-    [data, filters, sort],
+    () => sortExpenses(filterExpenses(data ?? [], filters, lists), sort.key, sort.dir, lists),
+    [data, filters, sort, lists],
   );
 
   const table = useVisibleRows(rows);
@@ -116,11 +118,20 @@ export function ExpensesPage() {
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Select aria-label="Category" value={filters.category} onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}>
             <option value="">All categories</option>
-            {EXPENSE_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
+            {lists.categories.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
               </option>
             ))}
+          </Select>
+          <Select aria-label="Factory" value={filters.factory} onChange={(e) => setFilters((f) => ({ ...f, factory: e.target.value }))}>
+            <option value="">All factories</option>
+            {lists.factories.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+            <option value={NO_FACTORY}>No factory yet</option>
           </Select>
           <Select aria-label="Review status" value={filters.review} onChange={(e) => setFilters((f) => ({ ...f, review: e.target.value as ExpenseFilters['review'] }))}>
             <option value="">Any review status</option>
@@ -199,7 +210,7 @@ export function ExpensesPage() {
         <EmptyState title="No matching expenses" description="Try a different search or clear the filters." />
       ) : (
         <Panel className="overflow-x-auto">
-          <table className="data-table min-w-[52rem]">
+          <table className="data-table min-w-[60rem]">
             <thead>
               <tr>
                 <th className="w-px">
@@ -209,6 +220,7 @@ export function ExpensesPage() {
                 {sortHeader('Merchant', 'merchant')}
                 {scope === 'all' && <th>Employee</th>}
                 {sortHeader('Category', 'category')}
+                {sortHeader('Factory', 'factory')}
                 {sortHeader('Amount', 'total', 'right')}
                 <th>Currency</th>
                 <th>Report</th>
@@ -235,7 +247,8 @@ export function ExpensesPage() {
                     </Link>
                   </td>
                   {scope === 'all' && <td className="whitespace-nowrap text-ink-soft">{personName(e.owner)}</td>}
-                  <td className="whitespace-nowrap">{e.category ?? <span className="text-ink-faint">—</span>}</td>
+                  <td className="whitespace-nowrap">{lists.categoryName(e.category) || <span className="text-ink-faint">—</span>}</td>
+                  <td className="whitespace-nowrap">{lists.factoryName(e.factory) || <span className="text-ink-faint">Unassigned</span>}</td>
                   <td className="text-right font-medium tabular-nums">
                     {e.total === null ? <span className="text-ink-faint">—</span> : Number(e.total).toFixed(2)}
                   </td>

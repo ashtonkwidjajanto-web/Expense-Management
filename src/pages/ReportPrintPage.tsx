@@ -7,6 +7,7 @@ import { formatAmountPlain, formatMoney, totalsByCurrency } from '@/lib/money';
 import { isOutsidePeriod } from '@/lib/period';
 import { useAsync } from '@/lib/useAsync';
 import { Flag } from '@/components/ui/Page';
+import { useLists } from '@/features/lists/useLists';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/EmptyState';
 import { LoadingBlock } from '@/components/ui/Spinner';
@@ -16,6 +17,7 @@ const STATUS_LABEL = { draft: 'Draft', submitted: 'Submitted', approved: 'Approv
 /** Print-friendly report layout. Users print or save as PDF from the browser. */
 export function ReportPrintPage() {
   const { id = '' } = useParams();
+  const lists = useLists();
   const { data, error, loading } = useAsync(async () => {
     const [report, expenses] = await Promise.all([getReport(id), listReportExpenses(id)]);
     return { report, expenses };
@@ -94,7 +96,7 @@ export function ReportPrintPage() {
             <tr className="border-b border-ink text-left text-xs text-ink-soft">
               <th className="py-2 pr-2 font-semibold">Date</th>
               <th className="py-2 pr-2 font-semibold">Merchant</th>
-              <th className="py-2 pr-2 font-semibold">Category</th>
+              <th className="py-2 pr-2 font-semibold">Category / factory</th>
               <th className="py-2 pr-2 font-semibold">Purpose / notes</th>
               <th className="py-2 pr-2 text-right font-semibold">Subtotal</th>
               <th className="py-2 pr-2 text-right font-semibold">Tax</th>
@@ -111,7 +113,10 @@ export function ReportPrintPage() {
                   {isOutsidePeriod(e.transaction_date, report) && <Flag>Outside period</Flag>}
                 </td>
                 <td className="py-2 pr-2 font-medium">{e.merchant}</td>
-                <td className="py-2 pr-2">{e.category}</td>
+                <td className="py-2 pr-2">
+                  {lists.categoryName(e.category)}
+                  <span className="block text-xs text-ink-soft">{lists.factoryName(e.factory) || 'Unassigned'}</span>
+                </td>
                 <td className="py-2 pr-2 text-ink-soft">{[e.business_purpose, e.notes, e.mismatch_reason && `Difference: ${e.mismatch_reason}`].filter(Boolean).join(' — ')}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatAmountPlain(e.subtotal)}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatAmountPlain(e.tax)}</td>

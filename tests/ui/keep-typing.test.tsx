@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExpenseWithRefs } from '@/types';
-import { click, expense, field, renderPage, type } from './helpers';
+import { click, WithLists, expense, field, renderPage, type } from './helpers';
 
 const server = vi.hoisted(() => ({ expense: null as unknown, receipt: null as unknown, offline: false }));
 vi.mock('@/auth/AuthProvider', () => ({ useCurrentUser: () => ({ user: { id: 'me' }, profile: { role: 'member' } }) }));
@@ -58,7 +58,7 @@ afterEach(() => {
 });
 
 const form = (initial: object, extracted: null | object = null, readOnly = false) => (
-  <ExpenseForm initial={initial} extracted={extracted as never} readOnly={readOnly} onSubmit={async () => {}} actions={() => null} />
+  <WithLists><ExpenseForm initial={initial} extracted={extracted as never} readOnly={readOnly} onSubmit={async () => {}} actions={() => null} /></WithLists>
 );
 
 describe('the form when saved values change', () => {
@@ -140,7 +140,7 @@ describe('the expense page', () => {
     Object.assign(server, { expense: null, receipt: receipt() });
     renderPage(<ReceiptReviewPage />);
     await screen.findByLabelText('Merchant');
-    for (const [label, value] of [['Merchant', 'Mine'], ['Date', '2026-12-05'], ['Category', 'Other'], ['Total', '7'], ['Currency', 'CAD']]) type(label, value);
+    for (const [label, value] of [['Merchant', 'Mine'], ['Date', '2026-12-05'], ['Category', 'Other'], ['Factory', 'F1'], ['Total', '7'], ['Currency', 'CAD']]) type(label, value);
     vi.mocked(createExpense).mockImplementationOnce(async () => {
       server.expense = expense({ merchant: 'Scanned', tax: 1, reviewed: false });
       throw { code: '23505' };

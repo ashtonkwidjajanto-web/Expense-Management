@@ -5,7 +5,7 @@ import { isOutsidePeriod } from './period';
 
 export type CheckedExpense = Pick<
   Expense,
-  'reviewed' | 'transaction_date' | 'subtotal' | 'tax' | 'tip' | 'discount' | 'total' | 'mismatch_reason'
+  'reviewed' | 'factory' | 'transaction_date' | 'subtotal' | 'tax' | 'tip' | 'discount' | 'total' | 'mismatch_reason'
 >;
 export type Period = Pick<Report, 'period_start' | 'period_end'>;
 

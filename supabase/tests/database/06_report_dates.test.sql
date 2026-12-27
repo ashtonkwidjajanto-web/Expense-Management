@@ -1,6 +1,8 @@
 -- 1C: December report boundaries.
 begin;
 select plan(5);
+-- Every sample expense gets a factory, which submitting requires (see 09)
+alter table public.expenses alter column factory set default 'Factory 1';
 insert into auth.users (id, email, aud, role) values ('16000000-0000-4000-8000-000000000001', 'd@test.local', 'authenticated', 'authenticated');
 insert into public.reports (id, user_id, name, period_start, period_end) values
   ('16000000-0000-4000-8000-0000000000b1', '16000000-0000-4000-8000-000000000001', 'Dec', '2026-12-01', '2026-12-31');

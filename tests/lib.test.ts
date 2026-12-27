@@ -4,12 +4,13 @@ import { errorMessage } from '@/lib/errors';
 import { validateReceiptFile } from '@/lib/files';
 import { amountProblem, parseAmountInput, totalsByCurrency } from '@/lib/money';
 import { expenseSchema, reportSchema } from '@/lib/validation';
-import { DEFAULT_FILTERS, filterExpenses, sortExpenses } from '@/features/expenses/filtering';
+import { DEFAULT_FILTERS, NO_FACTORY, filterExpenses, sortExpenses } from '@/features/expenses/filtering';
 import type { ExpenseWithRefs } from '@/types';
 
+const names = { categoryName: (c: string | null) => c ?? '', factoryName: (c: string | null) => (c === 'F1' ? 'Surrey Plant' : (c ?? '')) };
 const expense = (patch: Partial<ExpenseWithRefs> = {}): ExpenseWithRefs => ({
   id: 'e1', version: 1, user_id: 'u1', receipt_id: null, report_id: null, merchant: 'Cafe', transaction_date: '2026-01-02',
-  currency: 'CAD', subtotal: 10, tax: 1, tip: null, discount: null, total: 11, category: 'Meals',
+  currency: 'CAD', subtotal: 10, tax: 1, tip: null, discount: null, total: 11, category: 'Meals', factory: 'F1',
   business_purpose: null, notes: null, mismatch_reason: null, reviewed: true, created_at: '', updated_at: '', report: null, ...patch,
 });
 
@@ -50,20 +51,20 @@ describe('CSV export', () => {
     expect(csvCell('a\nb')).toBe('"a\nb"');
   });
   it('writes the required columns in order', () => {
-    const [head, row] = buildReportCsv({ name: 'Trip', status: 'draft', period_start: '2026-01-01', period_end: '2026-01-31' }, 'Maria', [expense({ merchant: '=HYPERLINK("x")', notes: 'n' })]).split('\r\n');
+    const [head, row] = buildReportCsv({ name: 'Trip', status: 'draft', period_start: '2026-01-01', period_end: '2026-01-31' }, 'Maria', [expense({ merchant: '=HYPERLINK("x")', notes: 'n' })], names).split('\r\n');
     expect(head).toBe(REPORT_CSV_HEADERS.join(','));
-    expect(row).toBe('Trip,Maria,2026-01-02,"\'=HYPERLINK(""x"")",Meals,n,10.00,1.00,,,11.00,CAD,e1,draft,2026-01-01,2026-01-31,');
+    expect(row).toBe('Trip,Maria,2026-01-02,"\'=HYPERLINK(""x"")",Meals,n,10.00,1.00,,,11.00,CAD,e1,draft,2026-01-01,2026-01-31,,Surrey Plant');
   });
 });
 
 describe('validation', () => {
   const ok = {
     merchant: 'Cafe', transaction_date: '2026-01-02', currency: 'cad', subtotal: null, tax: null, tip: null,
-    discount: null, total: 11, category: 'Meals', business_purpose: null, notes: null, mismatch_reason: null,
+    discount: null, total: 11, category: 'Meals', factory: 'F1', business_purpose: null, notes: null, mismatch_reason: null,
   };
   it('requires the fields a report needs', () => {
     expect(expenseSchema.safeParse(ok).success).toBe(true);
-    for (const patch of [{ merchant: ' ' }, { total: null }, { category: '' }, { transaction_date: '' }, { currency: 'C' }]) {
+    for (const patch of [{ merchant: ' ' }, { total: null }, { category: '' }, { factory: '' }, { transaction_date: '' }, { currency: 'C' }]) {
       expect(expenseSchema.safeParse({ ...ok, ...patch }).success).toBe(false);
     }
   });
@@ -95,13 +96,15 @@ describe('expense table', () => {
   ];
   const ids = (l: ExpenseWithRefs[]) => l.map((e) => e.id).join('');
   it('filters', () => {
-    expect(ids(filterExpenses(list, { ...DEFAULT_FILTERS, search: 'hot' }))).toBe('b');
-    expect(ids(filterExpenses(list, { ...DEFAULT_FILTERS, review: 'needs_review' }))).toBe('b');
-    expect(ids(filterExpenses(list, { ...DEFAULT_FILTERS, assignment: 'unassigned' }))).toBe('ac');
+    expect(ids(filterExpenses(list, { ...DEFAULT_FILTERS, search: 'hot' }, names))).toBe('b');
+    expect(ids(filterExpenses(list, { ...DEFAULT_FILTERS, search: 'surrey' }, names))).toBe('abc');
+    expect(ids(filterExpenses([...list, expense({ id: 'd', factory: null })], { ...DEFAULT_FILTERS, factory: NO_FACTORY }, names))).toBe('d');
+    expect(ids(filterExpenses(list, { ...DEFAULT_FILTERS, review: 'needs_review' }, names))).toBe('b');
+    expect(ids(filterExpenses(list, { ...DEFAULT_FILTERS, assignment: 'unassigned' }, names))).toBe('ac');
   });
   it('sorts amounts as numbers, with blanks last', () => {
-    expect(ids(sortExpenses(list, 'total', 'asc'))).toBe('abc');
-    expect(ids(sortExpenses(list, 'total', 'desc'))).toBe('bac');
+    expect(ids(sortExpenses(list, 'total', 'asc', names))).toBe('abc');
+    expect(ids(sortExpenses(list, 'total', 'desc', names))).toBe('bac');
   });
 });
 

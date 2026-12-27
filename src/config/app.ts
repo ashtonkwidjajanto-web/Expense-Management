@@ -1,9 +1,5 @@
-// Application configuration. Change categories, file rules and limits here.
-// Keep EXPENSE_CATEGORIES in sync with the EXPENSE_CATEGORIES secret used by
-// the extract-receipt Edge Function.
-
-export const EXPENSE_CATEGORIES = ['Meals', 'Travel', 'Office Supplies', 'Other'] as const;
-export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+// Application configuration. Change file rules and limits here.
+// Categories and factories are in the database and edited on the Admin page.
 
 export const ACCEPTED_FILE_TYPES: Record<string, string[]> = {
   'image/jpeg': ['.jpg', '.jpeg'],

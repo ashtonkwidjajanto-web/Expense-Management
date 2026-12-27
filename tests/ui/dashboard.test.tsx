@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { expense } from './helpers';
+import { expense, WithLists } from './helpers';
 
 vi.mock('@/auth/AuthProvider', () => ({ useCurrentUser: () => ({ user: { id: 'me' }, profile: { full_name: 'Sam', role: 'member' } }) }));
 vi.mock('@/data/expenses', () => ({ listExpenses: vi.fn() }));
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 const open = async () => {
-  render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+  render(<WithLists><MemoryRouter><DashboardPage /></MemoryRouter></WithLists>);
   await screen.findByText('Recent reports');
   await vi.waitFor(() => expect(screen.queryAllByText('Loading…')).toHaveLength(0));
 };

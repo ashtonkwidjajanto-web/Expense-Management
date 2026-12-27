@@ -20,8 +20,8 @@ Permissions are enforced in the database with row-level security, column grants,
 | `src/auth` | Session handling, route guards, UI permission checks |
 | `src/data` | All Supabase queries |
 | `src/lib` | Money, CSV, validation, formatting |
-| `src/config/app.ts` | Categories, file types, size limit, currencies |
-| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app), `0003`–`0007` (edit protection, bulk adding, report dates, mismatch reasons, report contents) |
+| `src/config/app.ts` | File types, size limit, currencies |
+| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app), `0003`–`0008` (edit protection, bulk adding, report dates, mismatch reasons, report contents, categories and factories) |
 | `supabase/functions` | `extract-receipt`, `invite-user`, shared validation |
 | `supabase/tests`, `tests` | Database security tests, unit tests |
 
@@ -82,11 +82,12 @@ Invite everyone else from Admin > Team. Roles can only be changed in the SQL edi
 | --- | --- |
 | Automatic receipt reading | `VITE_RECEIPT_READING` (`off` by default). Turn on only after deploying `extract-receipt` with its API key |
 | Claude model | `ANTHROPIC_MODEL` secret (default `claude-sonnet-4-6`) |
-| Categories | `src/config/app.ts`, the `EXPENSE_CATEGORIES` secret, and the category check on `expenses` (new migration) |
+| Categories and factories | Admin > Categories & factories. Entries can be renamed or turned off, never deleted |
 | Upload limit | `VITE_MAX_UPLOAD_MB` and the bucket's `file_size_limit` (new migration) |
 
 ## Good to know
 
+- Every expense has one category and one factory. Expenses from before factories existed show as "Unassigned", and need a factory before their report can be submitted.
 - A save or approval is refused if the record changed since it was opened.
 - A report can't be submitted with expenses dated outside its period, or with amounts that don't add up and no reason given.
 - Run new migrations before deploying the app version that needs them.
