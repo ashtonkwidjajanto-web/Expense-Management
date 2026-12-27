@@ -20,7 +20,7 @@ Permissions are enforced in the database with row-level security, column grants,
 | `src/data` | All Supabase queries |
 | `src/lib` | Money, CSV, validation, formatting |
 | `src/config/app.ts` | Categories, file types, size limit, currencies |
-| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app), `0003`–`0006` (edit protection, bulk adding, report dates, mismatch reasons) |
+| `supabase/migrations` | `0001_init.sql` (core schema), `0002_app_support.sql` (additions for the app), `0003`–`0007` (edit protection, bulk adding, report dates, mismatch reasons, report contents) |
 | `supabase/functions` | `extract-receipt`, `invite-user`, shared validation |
 | `supabase/tests`, `tests` | Database security tests, unit tests |
 
