@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
+import { RECEIPT_READING } from '@/config/app';
 import { deleteExpense } from '@/data/expenses';
 import { deleteReceipt, listReceipts, type ReceiptWithExpense } from '@/data/receipts';
 import { errorMessage } from '@/lib/errors';
@@ -11,7 +12,7 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { Money, PageHeader, Panel, Section } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
-import { ExtractionStatusBadge, ReviewStatusBadge } from '@/components/ui/StatusBadge';
+import { ExtractionStatusBadge, NeedsDetailsBadge, ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
 import { UploadDropzone } from '@/features/receipts/UploadDropzone';
 
@@ -41,7 +42,7 @@ export function ReceiptsPage() {
 
   return (
     <>
-      <PageHeader title="Receipts" description="Upload receipts and confirm the details that were read from them." />
+      <PageHeader title="Receipts" description="Upload receipts, then confirm the details of each one." />
       <UploadDropzone ownerId={user.id} onChange={refresh} />
 
       <Section title="Uploaded receipts" className="mt-8">
@@ -50,7 +51,7 @@ export function ReceiptsPage() {
         ) : error ? (
           <ErrorState message={error} onRetry={() => reload()} />
         ) : !data?.length ? (
-          <EmptyState title="No receipts yet" description="Uploaded receipts appear here with what was read from them." />
+          <EmptyState title="No receipts yet" description="Uploaded receipts appear here with their details." />
         ) : (
           <Panel className="overflow-x-auto">
             <table className="data-table min-w-[44rem]">
@@ -58,7 +59,7 @@ export function ReceiptsPage() {
                 <tr>
                   <th>File</th>
                   <th>Uploaded</th>
-                  <th>Reading</th>
+                  {RECEIPT_READING && <th>Reading</th>}
                   <th>Merchant</th>
                   <th className="text-right">Total</th>
                   <th>Review</th>
@@ -77,21 +78,23 @@ export function ReceiptsPage() {
                         <span className="text-xs text-ink-faint">{formatFileSize(r.size_bytes)}</span>
                       </td>
                       <td className="whitespace-nowrap text-ink-soft">{formatDate(r.created_at)}</td>
-                      <td>
-                        <ExtractionStatusBadge status={r.extraction_status} />
-                      </td>
+                      {RECEIPT_READING && (
+                        <td>
+                          <ExtractionStatusBadge status={r.extraction_status} />
+                        </td>
+                      )}
                       <td className="max-w-[12rem] truncate">{r.expense?.merchant ?? <span className="text-ink-faint">—</span>}</td>
                       <td className="text-right">
                         <Money amount={r.expense?.total ?? null} currency={r.expense?.currency ?? null} />
                       </td>
-                      <td>{r.expense ? <ReviewStatusBadge reviewed={r.expense.reviewed} /> : <span className="text-ink-faint">—</span>}</td>
+                      <td>{r.expense ? <ReviewStatusBadge reviewed={r.expense.reviewed} /> : <NeedsDetailsBadge />}</td>
                       <td>
                         <div className="flex justify-end gap-1">
                           <Link
                             to={`/receipts/${r.id}`}
                             className={buttonClasses(r.expense?.reviewed ? 'ghost' : 'secondary', 'sm')}
                           >
-                            {r.expense?.reviewed ? 'View' : 'Review'}
+                            {r.expense?.reviewed ? 'View' : r.expense ? 'Review' : 'Enter details'}
                           </Link>
                           <Button
                             size="sm"

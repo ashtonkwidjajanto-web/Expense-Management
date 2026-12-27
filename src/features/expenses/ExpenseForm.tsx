@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { findAmountInconsistencies } from '@shared/extraction';
 import { COMMON_CURRENCIES, EXPENSE_CATEGORIES } from '@/config/app';
 import { amountProblem, amountsMismatch, parseAmountInput } from '@/lib/money';
+import { mergeTyping } from '@/lib/merge';
 import { useUnsavedChanges } from '@/lib/unsaved';
 import { expenseSchema, fieldErrors, type ExpenseFormValues } from '@/lib/validation';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
@@ -37,29 +38,37 @@ function toFormState(v: Partial<ExpenseInput>): FormState {
 }
 
 interface ExpenseFormProps {
+  /** Saved values. If they change while the form is open, fields the user edited keep their typing. */
   initial: Partial<ExpenseInput>;
   /** Original AI-extracted values, shown as hints where the user changed them. */
   extracted?: ExtractedData['fields'] | null;
   readOnly?: boolean;
-  /** The initial values already include unsaved edits. */
-  startsDirty?: boolean;
   onSubmit: (values: ExpenseFormValues) => Promise<void>;
   /** Footer actions; the form's submit button must be type="submit". */
   actions: (state: { submitting: boolean }) => ReactNode;
   id?: string;
 }
 
-export function ExpenseForm({ initial, extracted, readOnly = false, startsDirty = false, onSubmit, actions, id }: ExpenseFormProps) {
-  const [form, setForm] = useState<FormState>(() => toFormState(initial));
+export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, actions, id }: ExpenseFormProps) {
+  const saved = toFormState(initial);
+  const [opened, setOpened] = useState<FormState>(saved);
+  const [typed, setTyped] = useState<FormState>(saved);
+  /** New saved values for fields the user had also edited. */
+  const [overlaps, setOverlaps] = useState<Partial<FormState>>({});
+  if (JSON.stringify(saved) !== JSON.stringify(opened)) {
+    const merged = mergeTyping(typed, opened, saved);
+    setOpened(saved);
+    setTyped(merged.form);
+    setOverlaps({ ...overlaps, ...merged.overlaps });
+  }
+  // A locked expense shows what's saved, never leftover typing.
+  const form = readOnly ? opened : typed;
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const set = (key: keyof FormState) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key: keyof FormState) => (value: string) => setTyped((f) => ({ ...f, [key]: value }));
 
-  const [opened] = useState(form);
-  const dirty = !readOnly && (startsDirty || JSON.stringify(form) !== JSON.stringify(opened));
-
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(JSON.stringify(form) !== JSON.stringify(opened));
 
   const amounts = useMemo(() => {
     const out = {} as Record<AmountKey, number | null>;
@@ -74,12 +83,14 @@ export function ExpenseForm({ initial, extracted, readOnly = false, startsDirty 
 
   const mismatch = amountsMismatch(amounts);
 
+  /** Under a field: what the receipt says, or what was saved elsewhere, when it differs from what's typed. */
   function hint(key: keyof ExpenseInput): string | undefined {
-    if (!extracted || !(key in extracted)) return undefined;
-    const original = extracted[key as keyof ExtractedData['fields']];
-    if (original === null || original === undefined) return undefined;
-    const originalText = typeof original === 'number' ? original.toFixed(2) : String(original);
-    return originalText !== form[key] ? `Read from receipt: ${originalText}` : undefined;
+    const scanned = extracted && key in extracted ? extracted[key as keyof ExtractedData['fields']] : null;
+    const scannedText = typeof scanned === 'number' ? scanned.toFixed(2) : (scanned ?? '');
+    if (scannedText && scannedText !== form[key]) return `Read from receipt: ${scannedText}`;
+    const other = overlaps[key];
+    if (other !== undefined && other !== form[key]) return `Latest saved: ${other || 'blank'}`;
+    return undefined;
   }
 
   /** Validate what's typed right now. */
@@ -197,12 +208,12 @@ export function ExpenseForm({ initial, extracted, readOnly = false, startsDirty 
           </Field>
         )}
 
-        <Field label="Business purpose" error={errors.business_purpose} hint="Why this expense was needed.">
+        <Field label="Business purpose" error={errors.business_purpose} hint={hint('business_purpose') ?? 'Why this expense was needed.'}>
           {(fid, d) => (
             <Input id={fid} aria-describedby={d} value={form.business_purpose} maxLength={500} onChange={(e) => set('business_purpose')(e.target.value)} />
           )}
         </Field>
-        <Field label="Notes (optional)" error={errors.notes}>
+        <Field label="Notes (optional)" error={errors.notes} hint={hint('notes')}>
           {(fid, d) => (
             <Textarea id={fid} aria-describedby={d} rows={2} value={form.notes} maxLength={2000} onChange={(e) => set('notes')(e.target.value)} />
           )}

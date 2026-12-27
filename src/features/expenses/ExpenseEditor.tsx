@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
 import { canEditExpense } from '@/auth/permissions';
-import { DEFAULT_CURRENCY, EXTRACTION_POLL_INTERVAL_MS, EXTRACTION_POLL_TIMEOUT_MS } from '@/config/app';
+import { DEFAULT_CURRENCY, EXTRACTION_POLL_INTERVAL_MS, EXTRACTION_POLL_TIMEOUT_MS, RECEIPT_READING } from '@/config/app';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '@/data/expenses';
 import { deleteReceipt, startExtraction, uploadReceipt, type ReceiptWithExpense } from '@/data/receipts';
 import { errorMessage, isConflict } from '@/lib/errors';
@@ -41,14 +41,14 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
   const fileInput = useRef<HTMLInputElement>(null);
   /** Set when a save was refused because the expense changed elsewhere. */
   const [conflict, setConflict] = useState<null | { theirs: Partial<ExpenseInput>; mine: Partial<ExpenseInput>; deleted: boolean }>(null);
-  /** Unsaved edits to re-apply on top of the latest version. */
-  const [carried, setCarried] = useState<Partial<ExpenseInput>>({});
+  /** Changing this starts the form again from the saved values. */
+  const [formKey, setFormKey] = useState(0);
 
   const ownerId = expense?.user_id ?? receipt?.user_id ?? user.id;
   const editable = canEditExpense({ user_id: ownerId }, expense?.report?.status ?? null, user.id);
   const isOwner = ownerId === user.id;
   const status = receipt?.extraction_status;
-  const waiting = status === 'processing' || status === 'pending';
+  const waiting = RECEIPT_READING && (status === 'processing' || status === 'pending');
 
   // Poll while the receipt is being read.
   useEffect(() => {
@@ -67,9 +67,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
 
   const extracted = receipt?.extracted?.fields ?? null;
   const warnings = receipt?.extracted?.warnings ?? [];
-  const latest: Partial<ExpenseInput> = expense ?? extracted ?? (receipt ? {} : { currency: DEFAULT_CURRENCY });
-  const initial = { ...latest, ...carried };
-  const formKey = `${expense?.id ?? 'new'}-${expense?.updated_at ?? ''}-${receipt?.extraction_status ?? ''}`;
+  const initial: Partial<ExpenseInput> = expense ?? extracted ?? { currency: DEFAULT_CURRENCY };
 
   /** Go back without asking, once there's nothing left to lose. */
   function leave() {
@@ -99,15 +97,21 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
           return;
         }
       }
+      if (!expense && receipt && (err as { code?: string }).code === '23505') {
+        // Reading the receipt finished first and already created its expense.
+        await reload({ silent: true });
+        toast.error('This receipt was just read automatically. Check the details, then save again.');
+        return;
+      }
       toast.error(errorMessage(err, 'The expense could not be saved.'));
     }
   }
 
-  /** Load the latest version, keeping or dropping the user's unsaved edits. */
+  /** Load the latest version. The form keeps the user's edits unless they chose to drop them. */
   async function resolveConflict(keepMine: boolean) {
-    setCarried(keepMine && conflict ? conflict.mine : {});
-    setConflict(null);
     await reload({ silent: true });
+    setConflict(null);
+    if (!keepMine) setFormKey((n) => n + 1);
   }
 
   async function retryExtraction() {
@@ -135,16 +139,23 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
     setWorking(true);
     try {
       const newReceipt = await uploadReceipt(user.id, file);
-      await updateExpense(expense, { receipt_id: newReceipt.id });
+      try {
+        await updateExpense(expense, { receipt_id: newReceipt.id });
+      } catch (err) {
+        await deleteReceipt(newReceipt).catch(() => undefined); // don't leave a stray receipt
+        throw err;
+      }
       if (receipt) await deleteReceipt(receipt);
       toast.success(receipt ? 'Receipt replaced' : 'Receipt attached');
-      setExtracting(true);
-      startExtraction(newReceipt.id)
-        .catch(() => undefined)
-        .finally(() => {
-          setExtracting(false);
-          void reload({ silent: true });
-        });
+      if (RECEIPT_READING) {
+        setExtracting(true);
+        startExtraction(newReceipt.id)
+          .catch(() => undefined)
+          .finally(() => {
+            setExtracting(false);
+            void reload({ silent: true });
+          });
+      }
       await reload({ silent: true });
     } catch (err) {
       toast.error(errorMessage(err, 'The receipt could not be uploaded.'));
@@ -188,12 +199,12 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm">
-                  <ExtractionStatusBadge status={receipt.extraction_status} />
-                  {(waiting || extracting) && <Spinner className="h-4 w-4 text-ink-faint" />}
+                  {RECEIPT_READING ? <ExtractionStatusBadge status={receipt.extraction_status} /> : <span className="font-medium text-ink">Receipt</span>}
+                  {(extracting || (waiting && status === 'processing')) && <Spinner className="h-4 w-4 text-ink-faint" />}
                 </div>
                 {editable && (
                   <div className="flex gap-2">
-                    {(status === 'failed' || status === 'pending') && (
+                    {RECEIPT_READING && (status === 'failed' || status === 'pending') && (
                       <Button size="sm" onClick={retryExtraction} loading={extracting}>
                         {status === 'failed' ? 'Try again' : 'Read receipt'}
                       </Button>
@@ -212,7 +223,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
                 )}
               </div>
 
-              {status === 'failed' && receipt.extraction_error && (
+              {RECEIPT_READING && status === 'failed' && receipt.extraction_error && (
                 <div className="mb-3 rounded-md bg-danger-tint px-3 py-2 text-sm text-danger" role="alert">
                   {receipt.extraction_error}
                 </div>
@@ -295,7 +306,11 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
         )}
         {editable && needsReview && (
           <p className="mb-4 rounded-md bg-ledger-tint px-3 py-2 text-sm text-ledger-dark">
-            Check the details read from the receipt and correct anything that’s wrong, then save to confirm.
+            {extracted
+              ? 'Check the details read from the receipt and correct anything that’s wrong, then save to confirm.'
+              : expense
+                ? 'Check the details, then save to confirm.'
+                : 'Enter the details from the receipt, then save.'}
           </p>
         )}
 
@@ -305,7 +320,6 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
           extracted={extracted}
           readOnly={!editable}
           onSubmit={save}
-          startsDirty={Object.keys(carried).length > 0}
           actions={({ submitting }) =>
             editable ? (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
@@ -327,7 +341,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
                     Cancel
                   </Button>
                   <Button type="submit" variant="primary" loading={submitting} disabled={working || !!conflict}>
-                    {needsReview ? 'Confirm and save' : 'Save expense'}
+                    {needsReview && (expense || extracted) ? 'Confirm and save' : 'Save expense'}
                   </Button>
                 </div>
               </div>

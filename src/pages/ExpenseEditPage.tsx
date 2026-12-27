@@ -1,26 +1,20 @@
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { getExpense } from '@/data/expenses';
-import { getReceipt } from '@/data/receipts';
-import { useAsync } from '@/lib/useAsync';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { ExpenseEditor } from '@/features/expenses/ExpenseEditor';
+import { useExpenseRecord } from '@/features/expenses/useExpenseRecord';
 
 /** /expenses/new (manual entry) and /expenses/:id (view or edit). */
 export function ExpenseEditPage() {
   const { id } = useParams();
   // Set when the expense was opened from a report
   const returnTo = (useLocation().state as { from?: string } | null)?.from ?? '/expenses';
-  const { data, error, loading, reload } = useAsync(async () => {
-    if (!id) return { expense: null, receipt: null };
-    const expense = await getExpense(id);
-    const receipt = expense?.receipt_id ? await getReceipt(expense.receipt_id) : null;
-    return { expense, receipt };
-  }, [id]);
+  const { data, error, loading, reload } = useExpenseRecord({ expenseId: id });
 
   if (loading && !data) return <LoadingBlock />;
-  if (error) return <ErrorState message={error} onRetry={() => reload()} />;
+  // A failed background refresh must not replace a form someone is typing in.
+  if (error && !data) return <ErrorState message={error} onRetry={() => reload()} />;
   if (id && !data?.expense) {
     return <EmptyState title="Expense not found" action={<Link to="/expenses" className="link text-sm">Back to expenses</Link>} />;
   }
@@ -36,7 +30,7 @@ export function ExpenseEditPage() {
           </Link>
         }
       />
-      <ExpenseEditor expense={data?.expense ?? null} receipt={data?.receipt ?? null} reload={reload} returnTo={returnTo} />
+      <ExpenseEditor key={id ?? 'new'} expense={data?.expense ?? null} receipt={data?.receipt ?? null} reload={reload} returnTo={returnTo} />
     </>
   );
 }

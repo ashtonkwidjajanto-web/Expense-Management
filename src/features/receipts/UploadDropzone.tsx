@@ -1,6 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { MAX_UPLOAD_MB } from '@/config/app';
+import { MAX_UPLOAD_MB, RECEIPT_READING } from '@/config/app';
 import { ACCEPT_ATTRIBUTE } from '@/lib/files';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -11,7 +11,7 @@ const STAGE_LABEL: Record<UploadStage, string> = {
   duplicate: 'Possible duplicate',
   uploading: 'Uploading…',
   extracting: 'Reading receipt…',
-  done: 'Ready to review',
+  done: RECEIPT_READING ? 'Ready to review' : 'Uploaded',
   failed: 'Needs attention',
   invalid: 'Not uploaded',
   skipped: 'Skipped',
@@ -45,7 +45,9 @@ export function UploadDropzone({ ownerId, onChange, compact = false }: { ownerId
         } ${compact ? 'px-4 py-6' : 'px-6 py-10'}`}
       >
         <p className="font-medium text-ink">Drop receipts here</p>
-        <p className="mt-1 text-sm text-ink-soft">JPG, PNG or PDF, up to {MAX_UPLOAD_MB} MB each. Details are read automatically.</p>
+        <p className="mt-1 text-sm text-ink-soft">JPG, PNG or PDF, up to {MAX_UPLOAD_MB} MB each.{' '}
+          {RECEIPT_READING ? 'Details are read automatically, except from photos over 5 MB.' : 'Then enter the details from each one.'}
+        </p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Button variant="primary" onClick={() => fileInput.current?.click()}>
             Choose files
@@ -119,7 +121,7 @@ function UploadRow({ item, onConfirm, onSkip }: { item: UploadItem; onConfirm: (
         </div>
         {item.receiptId && (item.stage === 'done' || item.stage === 'failed') && (
           <Link to={`/receipts/${item.receiptId}`} className="link shrink-0 text-sm">
-            {item.stage === 'done' ? 'Review' : 'Open'}
+            {item.stage !== 'done' ? 'Open' : RECEIPT_READING ? 'Review' : 'Enter details'}
           </Link>
         )}
         {item.stage === 'duplicate' && (
