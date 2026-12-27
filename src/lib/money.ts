@@ -42,6 +42,15 @@ export function parseAmountInput(input: string): number | null {
   return Number(trimmed);
 }
 
+/** What's wrong with a typed amount, or null if it's fine. */
+export function amountProblem(input: string): string | null {
+  if (!Number.isNaN(parseAmountInput(input))) return null;
+  const text = input.replace(/[,\s]/g, '');
+  if (/^[-−]/.test(text)) return 'Amounts can’t be negative';
+  if (/^\d+\.\d{3,}$/.test(text)) return 'Use at most 2 decimal places';
+  return 'Enter an amount like 12.50';
+}
+
 export function formatMoney(amount: number | string | null | undefined, currency: string | null): string {
   if (amount === null || amount === undefined || amount === '') return '—';
   const num = Number(amount);

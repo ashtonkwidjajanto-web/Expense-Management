@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildReportCsv, csvCell, REPORT_CSV_HEADERS } from '@/lib/csv';
 import { errorMessage } from '@/lib/errors';
 import { validateReceiptFile } from '@/lib/files';
-import { parseAmountInput, totalsByCurrency } from '@/lib/money';
+import { amountProblem, parseAmountInput, totalsByCurrency } from '@/lib/money';
 import { expenseSchema, reportSchema } from '@/lib/validation';
 import { DEFAULT_FILTERS, filterExpenses, sortExpenses } from '@/features/expenses/filtering';
 import type { ExpenseWithRefs } from '@/types';
@@ -25,6 +25,11 @@ describe('totals', () => {
         { currency: null, total: 9 }, { currency: 'USD', total: null },
       ]),
     ).toEqual([{ currency: 'CAD', total: 120.1, count: 2 }, { currency: 'USD', total: 5, count: 1 }]);
+  });
+  it('explains what is wrong with an amount', () => {
+    expect(amountProblem('12.50')).toBeNull();
+    expect(amountProblem('-5')).toMatch(/negative/);
+    expect(amountProblem('12.345')).toMatch(/2 decimal/);
   });
   it('parses typed amounts', () => {
     expect(parseAmountInput('1,234.50')).toBe(1234.5);

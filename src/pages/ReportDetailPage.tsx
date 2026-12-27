@@ -194,7 +194,7 @@ export function ReportDetailPage() {
                         {isOutsidePeriod(e.transaction_date, report) && <Flag>Outside period</Flag>}
                       </td>
                       <td className="max-w-[12rem]">
-                        <Link to={`/expenses/${e.id}`} className="block truncate font-medium text-ink hover:underline">
+                        <Link to={`/expenses/${e.id}`} state={{ from: `/reports/${report.id}` }} className="block truncate font-medium text-ink hover:underline">
                           {e.merchant || 'Untitled'}
                         </Link>
                       </td>

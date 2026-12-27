@@ -60,7 +60,7 @@ export function ReportPrintPage() {
           <div>
             <dt className="text-ink-soft">Employee</dt>
             <dd className="font-medium">{employeeName(report)}</dd>
-            {report.owner?.email && <dd className="break-all text-ink-soft">{report.owner.email}</dd>}
+            {report.owner?.email && report.owner.email !== employeeName(report) && <dd className="break-all text-ink-soft">{report.owner.email}</dd>}
           </div>
           <div>
             <dt className="text-ink-soft">Reporting period</dt>

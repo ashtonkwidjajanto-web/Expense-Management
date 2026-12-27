@@ -60,7 +60,8 @@ export function Money({ amount, currency, className = '' }: { amount: number | s
   return (
     <span className={`whitespace-nowrap tabular-nums ${className}`}>
       {formatMoney(amount, currency)}
-      {currency && amount !== null && <span className="ml-1 text-xs text-ink-faint">{currency}</span>}
+      {currency && amount !== null && ' '}
+      {currency && amount !== null && <span className="text-xs text-ink-faint">{currency}</span>}
     </span>
   );
 }

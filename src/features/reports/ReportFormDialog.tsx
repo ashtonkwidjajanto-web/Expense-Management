@@ -15,7 +15,7 @@ interface ReportFormDialogProps {
 
 export function ReportFormDialog({ open, title, submitLabel, initial, onClose, onSave }: ReportFormDialogProps) {
   const [form, setForm] = useState({ name: '', description: '', period_start: '', period_end: '' });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -26,18 +26,19 @@ export function ReportFormDialog({ open, title, submitLabel, initial, onClose, o
         period_start: initial?.period_start ?? '',
         period_end: initial?.period_end ?? '',
       });
-      setErrors({});
+      setAttempted(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const parsed = reportSchema.safeParse({ ...form, description: form.description.trim() || null });
+  // After a failed save, errors update as fields are corrected.
+  const errors: Record<string, string> = attempted && !parsed.success ? fieldErrors(parsed.error) : {};
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const parsed = reportSchema.safeParse({ ...form, description: form.description.trim() || null });
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error));
-      return;
-    }
+    setAttempted(!parsed.success);
+    if (!parsed.success) return;
     setSaving(true);
     try {
       await onSave(parsed.data);

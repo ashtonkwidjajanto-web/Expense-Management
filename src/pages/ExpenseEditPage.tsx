@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { getExpense } from '@/data/expenses';
 import { getReceipt } from '@/data/receipts';
 import { useAsync } from '@/lib/useAsync';
@@ -10,6 +10,8 @@ import { ExpenseEditor } from '@/features/expenses/ExpenseEditor';
 /** /expenses/new (manual entry) and /expenses/:id (view or edit). */
 export function ExpenseEditPage() {
   const { id } = useParams();
+  // Set when the expense was opened from a report
+  const returnTo = (useLocation().state as { from?: string } | null)?.from ?? '/expenses';
   const { data, error, loading, reload } = useAsync(async () => {
     if (!id) return { expense: null, receipt: null };
     const expense = await getExpense(id);
@@ -29,12 +31,12 @@ export function ExpenseEditPage() {
         title={id ? data?.expense?.merchant || 'Expense' : 'New expense'}
         description={id ? undefined : 'Enter an expense without a receipt. You can attach a receipt after saving.'}
         meta={
-          <Link to="/expenses" className="link">
-            Expenses
+          <Link to={returnTo} className="link">
+            {returnTo === '/expenses' ? 'Expenses' : 'Back to report'}
           </Link>
         }
       />
-      <ExpenseEditor expense={data?.expense ?? null} receipt={data?.receipt ?? null} reload={reload} returnTo="/expenses" />
+      <ExpenseEditor expense={data?.expense ?? null} receipt={data?.receipt ?? null} reload={reload} returnTo={returnTo} />
     </>
   );
 }

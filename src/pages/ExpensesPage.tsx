@@ -52,7 +52,8 @@ export function ExpensesPage() {
   const table = useVisibleRows(rows);
   const selectable = (e: (typeof rows)[number]) => e.user_id === user.id && !isReportLocked(e.report?.status);
   const selectableRows = rows.filter(selectable);
-  const selectedRows = rows.filter((r) => selected.has(r.id));
+  const selectedRows = (data ?? []).filter((r) => selected.has(r.id) && selectable(r));
+  const hiddenSelected = selectedRows.length - rows.filter((r) => selected.has(r.id) && selectable(r)).length;
   const allSelected = selectableRows.length > 0 && selectableRows.every((r) => selected.has(r.id));
   const selectedTotals = totalsByCurrency(selectedRows);
 
@@ -154,7 +155,7 @@ export function ExpensesPage() {
       {/* Selection bar */}
       {selectedRows.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-ledger/30 bg-ledger-tint px-4 py-2.5 text-sm">
-          <span className="font-medium text-ledger-dark">{selectedRows.length} selected</span>
+          <span className="font-medium text-ledger-dark">{selectedRows.length} selected{hiddenSelected > 0 && ` (${hiddenSelected} hidden by filters)`}</span>
           <span className="text-ink-soft">
             {selectedTotals.map((t, i) => (
               <span key={t.currency}>
