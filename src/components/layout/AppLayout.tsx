@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
 import { isAdmin } from '@/auth/permissions';
+import { ConfirmDialog } from '@/components/ui/Dialog';
+import { clearUnsavedChanges, hasUnsavedChanges } from '@/lib/unsaved';
 import { personName } from '@/lib/format';
+import { DISCARD_DIALOG, UnsavedChangesGuard } from './UnsavedChangesGuard';
 
 const NAV = [
   { to: '/', label: 'Dashboard', end: true },
@@ -22,6 +26,14 @@ export function AppLayout() {
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
   const admin = isAdmin(profile);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+
+  async function leaveAndSignOut() {
+    clearUnsavedChanges();
+    setConfirmSignOut(false);
+    await signOut();
+    navigate('/login', { replace: true });
+  }
 
   return (
     <div className="min-h-screen bg-paper">
@@ -44,10 +56,7 @@ export function AppLayout() {
             <button
               type="button"
               className="text-ink-soft hover:text-ink"
-              onClick={async () => {
-                await signOut();
-                navigate('/login', { replace: true });
-              }}
+              onClick={() => (hasUnsavedChanges() ? setConfirmSignOut(true) : void leaveAndSignOut())}
             >
               Sign out
             </button>
@@ -74,6 +83,13 @@ export function AppLayout() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
+      <UnsavedChangesGuard />
+      <ConfirmDialog
+        open={confirmSignOut}
+        {...DISCARD_DIALOG}
+        onConfirm={() => void leaveAndSignOut()}
+        onCancel={() => setConfirmSignOut(false)}
+      />
     </div>
   );
 }

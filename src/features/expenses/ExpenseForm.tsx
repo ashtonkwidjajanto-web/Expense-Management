@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { findAmountInconsistencies } from '@shared/extraction';
 import { COMMON_CURRENCIES, EXPENSE_CATEGORIES } from '@/config/app';
 import { amountProblem, amountsMismatch, parseAmountInput } from '@/lib/money';
+import { useUnsavedChanges } from '@/lib/unsaved';
 import { expenseSchema, fieldErrors, type ExpenseFormValues } from '@/lib/validation';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import type { ExpenseInput, ExtractedData } from '@/types';
@@ -44,7 +45,7 @@ interface ExpenseFormProps {
   startsDirty?: boolean;
   onSubmit: (values: ExpenseFormValues) => Promise<void>;
   /** Footer actions; the form's submit button must be type="submit". */
-  actions: (state: { submitting: boolean; dirty: boolean }) => ReactNode;
+  actions: (state: { submitting: boolean }) => ReactNode;
   id?: string;
 }
 
@@ -58,13 +59,7 @@ export function ExpenseForm({ initial, extracted, readOnly = false, startsDirty 
   const [opened] = useState(form);
   const dirty = !readOnly && (startsDirty || JSON.stringify(form) !== JSON.stringify(opened));
 
-  // Warn before a refresh or closed tab loses typing.
-  useEffect(() => {
-    if (!dirty || submitting) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, submitting]);
+  useUnsavedChanges(dirty);
 
   const amounts = useMemo(() => {
     const out = {} as Record<AmountKey, number | null>;
@@ -213,7 +208,7 @@ export function ExpenseForm({ initial, extracted, readOnly = false, startsDirty 
           )}
         </Field>
       </fieldset>
-      {actions({ submitting, dirty })}
+      {actions({ submitting })}
     </form>
   );
 }

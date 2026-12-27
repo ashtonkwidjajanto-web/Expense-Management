@@ -93,6 +93,7 @@ interface ConfirmDialogProps {
   title: string;
   message: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   destructive?: boolean;
   loading?: boolean;
   onConfirm: () => void;
@@ -100,7 +101,7 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
-  open, title, message, confirmLabel, destructive = false, loading = false, onConfirm, onCancel,
+  open, title, message, confirmLabel, cancelLabel = 'Cancel', destructive = false, loading = false, onConfirm, onCancel,
 }: ConfirmDialogProps) {
   return (
     <Dialog
@@ -110,7 +111,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={loading}>
-            Cancel
+            {cancelLabel}
           </Button>
           <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm} loading={loading}>
             {confirmLabel}

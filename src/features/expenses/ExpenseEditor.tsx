@@ -7,6 +7,7 @@ import { createExpense, deleteExpense, getExpense, updateExpense } from '@/data/
 import { deleteReceipt, startExtraction, uploadReceipt, type ReceiptWithExpense } from '@/data/receipts';
 import { errorMessage, isConflict } from '@/lib/errors';
 import { changedFields, FIELD_LABELS } from '@/lib/merge';
+import { clearUnsavedChanges } from '@/lib/unsaved';
 import { ACCEPT_ATTRIBUTE, validateReceiptFile } from '@/lib/files';
 import { formatDateTime, personName } from '@/lib/format';
 import type { ExpenseFormValues } from '@/lib/validation';
@@ -28,7 +29,7 @@ interface ExpenseEditorProps {
   returnTo: string;
 }
 
-type Pending = null | 'discard' | 'delete-expense' | 'delete-receipt' | 'remove-receipt';
+type Pending = null | 'delete-expense' | 'delete-receipt' | 'remove-receipt';
 
 export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEditorProps) {
   const { user } = useCurrentUser();
@@ -70,6 +71,12 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
   const initial = { ...latest, ...carried };
   const formKey = `${expense?.id ?? 'new'}-${expense?.updated_at ?? ''}-${receipt?.extraction_status ?? ''}`;
 
+  /** Go back without asking, once there's nothing left to lose. */
+  function leave() {
+    clearUnsavedChanges();
+    navigate(returnTo);
+  }
+
   async function save(values: ExpenseFormValues) {
     try {
       if (expense) {
@@ -78,7 +85,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
         await createExpense({ ...values, receipt_id: receipt?.id ?? null });
       }
       toast.success('Expense saved');
-      navigate(returnTo);
+      leave();
     } catch (err) {
       if (expense && isConflict(err)) {
         const current = await getExpense(expense.id).catch(() => undefined);
@@ -147,20 +154,16 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
   }
 
   async function runConfirmed() {
-    if (confirm === 'discard') {
-      navigate(returnTo);
-      return;
-    }
     setWorking(true);
     try {
       if (confirm === 'delete-expense' && expense) {
         await deleteExpense(expense);
         toast.success('Expense deleted');
-        navigate(returnTo);
+        leave();
       } else if (confirm === 'delete-receipt' && receipt) {
         await deleteReceipt(receipt);
         toast.success('Receipt deleted');
-        navigate(returnTo);
+        leave();
       } else if (confirm === 'remove-receipt' && receipt) {
         await deleteReceipt(receipt);
         toast.success('Receipt removed');
@@ -287,7 +290,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
             {...conflict}
             onKeep={() => void resolveConflict(true)}
             onDiscard={() => void resolveConflict(false)}
-            onLeave={() => navigate(returnTo)}
+            onLeave={leave}
           />
         )}
         {editable && needsReview && (
@@ -303,7 +306,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
           readOnly={!editable}
           onSubmit={save}
           startsDirty={Object.keys(carried).length > 0}
-          actions={({ submitting, dirty }) =>
+          actions={({ submitting }) =>
             editable ? (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
                 <div>
@@ -320,7 +323,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <Button onClick={() => (dirty ? setConfirm('discard') : navigate(returnTo))} disabled={submitting}>
+                  <Button onClick={() => navigate(returnTo)} disabled={submitting}>
                     Cancel
                   </Button>
                   <Button type="submit" variant="primary" loading={submitting} disabled={working || !!conflict}>
@@ -336,12 +339,10 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
       <ConfirmDialog
         open={confirm !== null}
         title={
-          confirm === 'discard' ? 'Discard your changes?' : confirm === 'delete-expense' ? 'Delete this expense?' : confirm === 'delete-receipt' ? 'Delete this receipt?' : 'Remove the receipt?'
+          confirm === 'delete-expense' ? 'Delete this expense?' : confirm === 'delete-receipt' ? 'Delete this receipt?' : 'Remove the receipt?'
         }
         message={
-          confirm === 'discard'
-            ? 'What you typed hasn’t been saved.'
-            : confirm === 'delete-expense'
+          confirm === 'delete-expense'
             ? receipt
               ? 'The expense and its receipt file will be permanently deleted.'
               : 'The expense will be permanently deleted.'
@@ -349,7 +350,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
               ? 'The receipt file will be permanently deleted.'
               : 'The receipt file will be deleted. The expense details stay as they are.'
         }
-        confirmLabel={confirm === 'discard' ? 'Discard changes' : confirm === 'remove-receipt' ? 'Remove receipt' : 'Delete'}
+        confirmLabel={confirm === 'remove-receipt' ? 'Remove receipt' : 'Delete'}
         destructive
         loading={working}
         onConfirm={runConfirmed}
