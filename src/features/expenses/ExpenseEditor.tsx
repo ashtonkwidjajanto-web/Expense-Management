@@ -3,9 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
 import { canEditExpense } from '@/auth/permissions';
 import { DEFAULT_CURRENCY, EXTRACTION_POLL_INTERVAL_MS, EXTRACTION_POLL_TIMEOUT_MS } from '@/config/app';
-import { createExpense, deleteExpense, updateExpense } from '@/data/expenses';
+import { createExpense, deleteExpense, getExpense, updateExpense } from '@/data/expenses';
 import { deleteReceipt, startExtraction, uploadReceipt, type ReceiptWithExpense } from '@/data/receipts';
-import { errorMessage } from '@/lib/errors';
+import { errorMessage, isConflict } from '@/lib/errors';
+import { changedFields, FIELD_LABELS } from '@/lib/merge';
 import { ACCEPT_ATTRIBUTE, validateReceiptFile } from '@/lib/files';
 import { formatDateTime, personName } from '@/lib/format';
 import type { ExpenseFormValues } from '@/lib/validation';
@@ -27,7 +28,7 @@ interface ExpenseEditorProps {
   returnTo: string;
 }
 
-type Pending = null | 'delete-expense' | 'delete-receipt' | 'remove-receipt';
+type Pending = null | 'discard' | 'delete-expense' | 'delete-receipt' | 'remove-receipt';
 
 export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEditorProps) {
   const { user } = useCurrentUser();
@@ -37,6 +38,10 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
   const [working, setWorking] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** Set when a save was refused because the expense changed elsewhere. */
+  const [conflict, setConflict] = useState<null | { theirs: Partial<ExpenseInput>; mine: Partial<ExpenseInput>; deleted: boolean }>(null);
+  /** Unsaved edits to re-apply on top of the latest version. */
+  const [carried, setCarried] = useState<Partial<ExpenseInput>>({});
 
   const ownerId = expense?.user_id ?? receipt?.user_id ?? user.id;
   const editable = canEditExpense({ user_id: ownerId }, expense?.report?.status ?? null, user.id);
@@ -61,21 +66,41 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
 
   const extracted = receipt?.extracted?.fields ?? null;
   const warnings = receipt?.extracted?.warnings ?? [];
-  const initial: Partial<ExpenseInput> = expense ?? extracted ?? (receipt ? {} : { currency: DEFAULT_CURRENCY });
+  const latest: Partial<ExpenseInput> = expense ?? extracted ?? (receipt ? {} : { currency: DEFAULT_CURRENCY });
+  const initial = { ...latest, ...carried };
   const formKey = `${expense?.id ?? 'new'}-${expense?.updated_at ?? ''}-${receipt?.extraction_status ?? ''}`;
 
   async function save(values: ExpenseFormValues) {
     try {
       if (expense) {
-        await updateExpense(expense.id, { ...values, reviewed: true });
+        await updateExpense(expense, { ...values, reviewed: true });
       } else {
         await createExpense({ ...values, receipt_id: receipt?.id ?? null });
       }
       toast.success('Expense saved');
       navigate(returnTo);
     } catch (err) {
+      if (expense && isConflict(err)) {
+        const current = await getExpense(expense.id).catch(() => undefined);
+        if (current !== undefined) {
+          setConflict({
+            deleted: current === null,
+            theirs: current ? changedFields(expense, current) : {},
+            mine: changedFields(expense, values),
+          });
+          window.scrollTo({ top: 0 });
+          return;
+        }
+      }
       toast.error(errorMessage(err, 'The expense could not be saved.'));
     }
+  }
+
+  /** Load the latest version, keeping or dropping the user's unsaved edits. */
+  async function resolveConflict(keepMine: boolean) {
+    setCarried(keepMine && conflict ? conflict.mine : {});
+    setConflict(null);
+    await reload({ silent: true });
   }
 
   async function retryExtraction() {
@@ -103,7 +128,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
     setWorking(true);
     try {
       const newReceipt = await uploadReceipt(user.id, file);
-      await updateExpense(expense.id, { receipt_id: newReceipt.id });
+      await updateExpense(expense, { receipt_id: newReceipt.id });
       if (receipt) await deleteReceipt(receipt);
       toast.success(receipt ? 'Receipt replaced' : 'Receipt attached');
       setExtracting(true);
@@ -122,6 +147,10 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
   }
 
   async function runConfirmed() {
+    if (confirm === 'discard') {
+      navigate(returnTo);
+      return;
+    }
     setWorking(true);
     try {
       if (confirm === 'delete-expense' && expense) {
@@ -253,6 +282,14 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
               : 'This expense is in a submitted or approved report and can’t be changed.'}
           </p>
         )}
+        {conflict && (
+          <ConflictNotice
+            {...conflict}
+            onKeep={() => void resolveConflict(true)}
+            onDiscard={() => void resolveConflict(false)}
+            onLeave={() => navigate(returnTo)}
+          />
+        )}
         {editable && needsReview && (
           <p className="mb-4 rounded-md bg-ledger-tint px-3 py-2 text-sm text-ledger-dark">
             Check the details read from the receipt and correct anything that’s wrong, then save to confirm.
@@ -265,7 +302,8 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
           extracted={extracted}
           readOnly={!editable}
           onSubmit={save}
-          actions={({ submitting }) =>
+          startsDirty={Object.keys(carried).length > 0}
+          actions={({ submitting, dirty }) =>
             editable ? (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
                 <div>
@@ -282,10 +320,10 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <Button onClick={() => navigate(returnTo)} disabled={submitting}>
+                  <Button onClick={() => (dirty ? setConfirm('discard') : navigate(returnTo))} disabled={submitting}>
                     Cancel
                   </Button>
-                  <Button type="submit" variant="primary" loading={submitting} disabled={working}>
+                  <Button type="submit" variant="primary" loading={submitting} disabled={working || !!conflict}>
                     {needsReview ? 'Confirm and save' : 'Save expense'}
                   </Button>
                 </div>
@@ -298,10 +336,12 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
       <ConfirmDialog
         open={confirm !== null}
         title={
-          confirm === 'delete-expense' ? 'Delete this expense?' : confirm === 'delete-receipt' ? 'Delete this receipt?' : 'Remove the receipt?'
+          confirm === 'discard' ? 'Discard your changes?' : confirm === 'delete-expense' ? 'Delete this expense?' : confirm === 'delete-receipt' ? 'Delete this receipt?' : 'Remove the receipt?'
         }
         message={
-          confirm === 'delete-expense'
+          confirm === 'discard'
+            ? 'What you typed hasn’t been saved.'
+            : confirm === 'delete-expense'
             ? receipt
               ? 'The expense and its receipt file will be permanently deleted.'
               : 'The expense will be permanently deleted.'
@@ -309,12 +349,64 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
               ? 'The receipt file will be permanently deleted.'
               : 'The receipt file will be deleted. The expense details stay as they are.'
         }
-        confirmLabel={confirm === 'remove-receipt' ? 'Remove receipt' : 'Delete'}
+        confirmLabel={confirm === 'discard' ? 'Discard changes' : confirm === 'remove-receipt' ? 'Remove receipt' : 'Delete'}
         destructive
         loading={working}
         onConfirm={runConfirmed}
         onCancel={() => setConfirm(null)}
       />
+    </div>
+  );
+}
+
+function ConflictNotice({
+  theirs, mine, deleted, onKeep, onDiscard, onLeave,
+}: {
+  theirs: Partial<ExpenseInput>;
+  mine: Partial<ExpenseInput>;
+  deleted: boolean;
+  onKeep: () => void;
+  onDiscard: () => void;
+  onLeave: () => void;
+}) {
+  const fields = (Object.keys(FIELD_LABELS) as Array<keyof ExpenseInput>).filter((f) => f in theirs || f in mine);
+  const show = (v: unknown) => (v === null || v === undefined || v === '' ? 'blank' : typeof v === 'number' ? v.toFixed(2) : String(v));
+  return (
+    <div className="mb-4 rounded-md bg-warn-tint px-3 py-3 text-sm text-ink" role="alert">
+      <p className="font-medium text-warn">
+        {deleted ? 'This expense was deleted' : 'This expense changed since you opened it'}
+      </p>
+      <p className="mt-1">Nothing was saved. {deleted ? 'Copy anything you need from the form before you leave.' : 'Your edits are still in the form.'}</p>
+      {!deleted && fields.length > 0 && (
+        <table className="mt-2 w-full text-left text-xs">
+          <thead>
+            <tr>
+              <th className="py-1 pr-2 font-semibold">Field</th>
+              <th className="py-1 pr-2 font-semibold">Latest</th>
+              <th className="py-1 font-semibold">Your edit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fields.map((f) => (
+              <tr key={f} className={f in theirs && f in mine ? 'font-semibold text-danger' : ''}>
+                <td className="py-1 pr-2">{FIELD_LABELS[f]}</td>
+                <td className="break-words py-1 pr-2">{f in theirs ? show(theirs[f]) : 'not changed'}</td>
+                <td className="break-words py-1">{f in mine ? show(mine[f]) : 'not changed'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {deleted ? (
+          <Button size="sm" onClick={onLeave}>Leave</Button>
+        ) : (
+          <>
+            <Button size="sm" variant="primary" onClick={onKeep}>Load latest and keep my edits</Button>
+            <Button size="sm" onClick={onDiscard}>Discard my edits</Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

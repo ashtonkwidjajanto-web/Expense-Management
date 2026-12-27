@@ -1,7 +1,7 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { findAmountInconsistencies } from '@shared/extraction';
 import { COMMON_CURRENCIES, EXPENSE_CATEGORIES } from '@/config/app';
-import { parseAmountInput } from '@/lib/money';
+import { amountProblem, amountsMismatch, parseAmountInput } from '@/lib/money';
 import { expenseSchema, fieldErrors, type ExpenseFormValues } from '@/lib/validation';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import type { ExpenseInput, ExtractedData } from '@/types';
@@ -31,6 +31,7 @@ function toFormState(v: Partial<ExpenseInput>): FormState {
     category: s(v.category),
     business_purpose: s(v.business_purpose),
     notes: s(v.notes),
+    mismatch_reason: s(v.mismatch_reason),
   };
 }
 
@@ -39,18 +40,31 @@ interface ExpenseFormProps {
   /** Original AI-extracted values, shown as hints where the user changed them. */
   extracted?: ExtractedData['fields'] | null;
   readOnly?: boolean;
+  /** The initial values already include unsaved edits. */
+  startsDirty?: boolean;
   onSubmit: (values: ExpenseFormValues) => Promise<void>;
   /** Footer actions; the form's submit button must be type="submit". */
-  actions: (state: { submitting: boolean }) => ReactNode;
+  actions: (state: { submitting: boolean; dirty: boolean }) => ReactNode;
   id?: string;
 }
 
-export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, actions, id }: ExpenseFormProps) {
+export function ExpenseForm({ initial, extracted, readOnly = false, startsDirty = false, onSubmit, actions, id }: ExpenseFormProps) {
   const [form, setForm] = useState<FormState>(() => toFormState(initial));
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const set = (key: keyof FormState) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+
+  const [opened] = useState(form);
+  const dirty = !readOnly && (startsDirty || JSON.stringify(form) !== JSON.stringify(opened));
+
+  // Warn before a refresh or closed tab loses typing.
+  useEffect(() => {
+    if (!dirty || submitting) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, submitting]);
 
   const amounts = useMemo(() => {
     const out = {} as Record<AmountKey, number | null>;
@@ -63,6 +77,8 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
 
   const consistencyWarnings = useMemo(() => findAmountInconsistencies(amounts), [amounts]);
 
+  const mismatch = amountsMismatch(amounts);
+
   function hint(key: keyof ExpenseInput): string | undefined {
     if (!extracted || !(key in extracted)) return undefined;
     const original = extracted[key as keyof ExtractedData['fields']];
@@ -71,35 +87,41 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
     return originalText !== form[key] ? `Read from receipt: ${originalText}` : undefined;
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (readOnly) return;
-
-    const parsedAmounts: Record<string, number | null> = {};
+  /** Validate what's typed right now. */
+  function check() {
     const amountErrors: Record<string, string> = {};
-    for (const key of ['subtotal', 'tax', 'tip', 'discount', 'total'] as AmountKey[]) {
-      const value = parseAmountInput(form[key]);
-      if (value !== null && Number.isNaN(value)) amountErrors[key] = 'Enter an amount like 12.50';
-      parsedAmounts[key] = value !== null && Number.isNaN(value) ? null : value;
+    for (const key of Object.keys(amounts) as AmountKey[]) {
+      const problem = amountProblem(form[key]);
+      if (problem) amountErrors[key] = problem;
     }
-
-    const candidate = {
+    const result = expenseSchema.safeParse({
       merchant: form.merchant,
       transaction_date: form.transaction_date,
       currency: form.currency,
-      ...parsedAmounts,
+      ...amounts,
       category: form.category,
       business_purpose: form.business_purpose.trim() || null,
       notes: form.notes.trim() || null,
-    };
-    const result = expenseSchema.safeParse(candidate);
-    const nextErrors = { ...(result.success ? {} : fieldErrors(result.error)), ...amountErrors };
-    setErrors(nextErrors);
-    if (!result.success || Object.keys(amountErrors).length) return;
+      // Dropped once the amounts add up again
+      mismatch_reason: (mismatch && form.mismatch_reason.trim()) || null,
+    });
+    const problems = { ...(result.success ? {} : fieldErrors(result.error)), ...amountErrors };
+    return { problems, values: result.success && Object.keys(problems).length === 0 ? result.data : null };
+  }
+
+  // After a failed save, errors update as fields are corrected.
+  const errors = attempted ? check().problems : {};
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (readOnly) return;
+    const { values } = check();
+    setAttempted(!values);
+    if (!values) return;
 
     setSubmitting(true);
     try {
-      await onSubmit(result.data);
+      await onSubmit(values);
     } finally {
       setSubmitting(false);
     }
@@ -172,6 +194,14 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
           </div>
         )}
 
+        {mismatch && (
+          <Field label="Why don’t the amounts add up?" error={errors.mismatch_reason} hint="For example, a deposit or a fee. The approver will see this.">
+            {(fid, d) => (
+              <Input id={fid} aria-describedby={d} value={form.mismatch_reason} maxLength={500} invalid={errors.mismatch_reason} onChange={(e) => set('mismatch_reason')(e.target.value)} />
+            )}
+          </Field>
+        )}
+
         <Field label="Business purpose" error={errors.business_purpose} hint="Why this expense was needed.">
           {(fid, d) => (
             <Input id={fid} aria-describedby={d} value={form.business_purpose} maxLength={500} onChange={(e) => set('business_purpose')(e.target.value)} />
@@ -183,7 +213,7 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
           )}
         </Field>
       </fieldset>
-      {actions({ submitting })}
+      {actions({ submitting, dirty })}
     </form>
   );
 }

@@ -1,5 +1,7 @@
+import { ConflictError } from '@/lib/errors';
+import { chunk, fetchAll } from './fetchAll';
 import { supabase } from '@/lib/supabase';
-import type { CurrencyTotal, Report, ReportStatus, ReportWithRefs } from '@/types';
+import type { CurrencyTotal, Expense, Report, ReportStatus, ReportWithRefs } from '@/types';
 import type { ReportFormValues } from '@/lib/validation';
 
 const REPORT_SELECT =
@@ -8,12 +10,14 @@ const REPORT_SELECT =
 export async function listReports(
   opts: { ownerId?: string; statuses?: ReportStatus[] } = {},
 ): Promise<ReportWithRefs[]> {
-  let query = supabase.from('reports').select(REPORT_SELECT).order('created_at', { ascending: false });
-  if (opts.ownerId) query = query.eq('user_id', opts.ownerId);
-  if (opts.statuses?.length) query = query.in('status', opts.statuses);
-  const { data, error } = await query;
-  if (error) throw error;
-  return data as ReportWithRefs[];
+  const rows = await fetchAll<ReportWithRefs>((after, size) => {
+    let query = supabase.from('reports').select(REPORT_SELECT).order('id').limit(size);
+    if (opts.ownerId) query = query.eq('user_id', opts.ownerId);
+    if (opts.statuses?.length) query = query.in('status', opts.statuses);
+    if (after) query = query.gt('id', after);
+    return query;
+  });
+  return rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
 export async function getReport(id: string): Promise<ReportWithRefs | null> {
@@ -25,13 +29,15 @@ export async function getReport(id: string): Promise<ReportWithRefs | null> {
 /** Totals per report and currency, calculated by the report_totals view. */
 export async function listReportTotals(reportIds: string[]): Promise<Record<string, CurrencyTotal[]>> {
   const result: Record<string, CurrencyTotal[]> = {};
-  if (reportIds.length === 0) return result;
-  const { data, error } = await supabase
-    .from('report_totals')
-    .select('report_id, currency, total, expense_count')
-    .in('report_id', reportIds);
-  if (error) throw error;
-  for (const row of data ?? []) {
+  // In batches, because a long list of ids would make the request too large.
+  const batches = await Promise.all(
+    chunk(reportIds, 100).map((ids) =>
+      supabase.from('report_totals').select('report_id, currency, total, expense_count').in('report_id', ids),
+    ),
+  );
+  const failed = batches.find((b) => b.error);
+  if (failed) throw failed.error;
+  for (const row of batches.flatMap((b) => b.data ?? [])) {
     if (!row.currency) continue;
     (result[row.report_id] ??= []).push({
       currency: row.currency,
@@ -49,30 +55,51 @@ export async function createReport(values: ReportFormValues): Promise<Report> {
   return data as Report;
 }
 
-export async function updateReport(id: string, values: ReportFormValues): Promise<Report> {
-  const { data, error } = await supabase.from('reports').update(values).eq('id', id).select('*').single();
+/** Create a report together with its expenses, or neither. Returns the report id. */
+export async function createReportWithExpenses(
+  values: ReportFormValues,
+  expenses: Array<Pick<Expense, 'id' | 'version'>>,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('create_report_with_expenses', {
+    p_name: values.name,
+    p_description: values.description,
+    p_period_start: values.period_start,
+    p_period_end: values.period_end,
+    p_ids: expenses.map((e) => e.id),
+    p_versions: expenses.map((e) => e.version),
+  });
   if (error) throw error;
-  return data as Report;
+  return data as string;
 }
 
-export async function deleteReport(id: string): Promise<void> {
-  const { data, error } = await supabase.from('reports').delete().eq('id', id).select('id');
+type Versioned = Pick<Report, 'id' | 'version'>;
+const REPORT_CHANGED = 'This report changed since you opened it. Check the latest version and try again.';
+
+export async function updateReport({ id, version }: Versioned, values: ReportFormValues): Promise<Report> {
+  const { data, error } = await supabase.from('reports').update(values).eq('id', id).eq('version', version).select('*');
   if (error) throw error;
-  if (!data?.length) throw new Error('Only draft or rejected reports can be deleted.');
+  if (!data.length) throw new ConflictError(REPORT_CHANGED);
+  return data[0] as Report;
 }
 
-export async function submitReport(id: string): Promise<void> {
-  const { error } = await supabase.rpc('submit_report', { p_id: id });
+export async function deleteReport({ id, version }: Versioned): Promise<void> {
+  const { data, error } = await supabase.from('reports').delete().eq('id', id).eq('version', version).select('id');
+  if (error) throw error;
+  if (!data.length) throw new ConflictError(REPORT_CHANGED);
+}
+
+export async function submitReport({ id, version }: Versioned): Promise<void> {
+  const { error } = await supabase.rpc('submit_report', { p_id: id, p_version: version });
   if (error) throw error;
 }
 
-export async function approveReport(id: string): Promise<void> {
-  const { error } = await supabase.rpc('decide_report', { p_id: id, p_approve: true });
+export async function approveReport({ id, version }: Versioned): Promise<void> {
+  const { error } = await supabase.rpc('decide_report', { p_id: id, p_approve: true, p_version: version });
   if (error) throw error;
 }
 
-export async function rejectReport(id: string, reason: string): Promise<void> {
-  const { error } = await supabase.rpc('decide_report', { p_id: id, p_approve: false, p_reason: reason });
+export async function rejectReport({ id, version }: Versioned, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('decide_report', { p_id: id, p_approve: false, p_reason: reason, p_version: version });
   if (error) throw error;
 }
 

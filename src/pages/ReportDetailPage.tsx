@@ -2,17 +2,20 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useCurrentUser } from '@/auth/AuthProvider';
 import { canEditReport, canReviewReport, isAdmin, submissionBlocker } from '@/auth/permissions';
-import { assignExpensesToReport, listReportExpenses } from '@/data/expenses';
+import { listReportExpenses, removeExpenseFromReport } from '@/data/expenses';
 import { approveReport, deleteReport, getReport, rejectReport, submitReport, updateReport } from '@/data/reports';
 import { buildReportCsv, downloadTextFile, safeFileName } from '@/lib/csv';
-import { errorMessage } from '@/lib/errors';
+import { errorMessage, isConflict } from '@/lib/errors';
 import { employeeName, formatDate, formatDateTime, formatPeriod, personName } from '@/lib/format';
-import { totalsByCurrency } from '@/lib/money';
+import { isOutsidePeriod } from '@/lib/period';
+import { amountsMismatch, formatMoney, totalsByCurrency } from '@/lib/money';
 import { useAsync } from '@/lib/useAsync';
+import { useVisibleRows } from '@/lib/useVisibleRows';
+import { ShowMore } from '@/components/ui/ShowMore';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
-import { Money, PageHeader, Panel, Section } from '@/components/ui/Page';
+import { Flag, Money, PageHeader, Panel, Section } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { ReportStatusBadge, ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
@@ -33,7 +36,9 @@ export function ReportDetailPage() {
   const { data, error, loading, reload } = useAsync(async () => {
     const [report, expenses] = await Promise.all([getReport(id), listReportExpenses(id)]);
     return { report, expenses };
-  }, [id]);
+  }, [id], { refreshOnFocus: true });
+
+  const table = useVisibleRows(data?.expenses ?? []);
 
   if (loading && !data) return <LoadingBlock />;
   if (error) return <ErrorState message={error} onRetry={() => reload()} />;
@@ -44,7 +49,7 @@ export function ReportDetailPage() {
   const { report, expenses } = data;
   const editable = canEditReport(report, user.id);
   const reviewable = canReviewReport(report, profile);
-  const blocker = submissionBlocker(expenses);
+  const blocker = submissionBlocker(expenses, report);
   const totals = totalsByCurrency(expenses);
   const employee = employeeName(report);
 
@@ -58,14 +63,28 @@ export function ReportDetailPage() {
       else await reload({ silent: true });
     } catch (err) {
       toast.error(errorMessage(err));
+      if (isConflict(err)) {
+        setDialog(null);
+        await reload({ silent: true });
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  function exportCsv() {
-    const csv = buildReportCsv(report!, employee, expenses);
-    downloadTextFile(`${safeFileName(report!.name)}.csv`, csv);
+  /** Export what is saved now, not what this tab loaded earlier. */
+  async function exportCsv() {
+    setBusy(true);
+    try {
+      const [current, rows] = await Promise.all([getReport(id), listReportExpenses(id)]);
+      if (!current) throw new Error('This report was deleted.');
+      downloadTextFile(`${safeFileName(current.name)}.csv`, buildReportCsv(current, employeeName(current), rows));
+      await reload({ silent: true });
+    } catch (err) {
+      toast.error(errorMessage(err, 'The export failed. No file was created. Try again.'));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -84,7 +103,7 @@ export function ReportDetailPage() {
         }
         actions={
           <>
-            <Button onClick={exportCsv} disabled={expenses.length === 0}>
+            <Button onClick={exportCsv} disabled={expenses.length === 0 || busy}>
               Export CSV
             </Button>
             <a href={`/reports/${report.id}/print`} target="_blank" rel="noopener" className={buttonClasses('secondary')}>
@@ -168,18 +187,25 @@ export function ReportDetailPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {expenses.map((e) => (
+                  {table.visible.map((e) => (
                     <tr key={e.id}>
-                      <td className="whitespace-nowrap text-ink-soft">{formatDate(e.transaction_date)}</td>
+                      <td className="whitespace-nowrap text-ink-soft">
+                        {formatDate(e.transaction_date)}
+                        {isOutsidePeriod(e.transaction_date, report) && <Flag>Outside period</Flag>}
+                      </td>
                       <td className="max-w-[12rem]">
-                        <Link to={`/expenses/${e.id}`} className="block truncate font-medium text-ink hover:underline">
+                        <Link to={`/expenses/${e.id}`} state={{ from: `/reports/${report.id}` }} className="block truncate font-medium text-ink hover:underline">
                           {e.merchant || 'Untitled'}
                         </Link>
                       </td>
                       <td className="whitespace-nowrap">{e.category ?? '—'}</td>
-                      <td className="max-w-[14rem] truncate text-ink-soft">{e.business_purpose || e.notes || '—'}</td>
+                      <td className="max-w-[14rem] text-ink-soft">
+                        <span className="block truncate">{e.business_purpose || e.notes || '—'}</span>
+                        {e.mismatch_reason && <span className="block text-xs text-warn">Difference: {e.mismatch_reason}</span>}
+                      </td>
                       <td className="text-right">
                         <Money amount={e.total} currency={e.currency} />
+                        {amountsMismatch(e) && <Flag>Doesn’t add up</Flag>}
                       </td>
                       {editable && (
                         <td>
@@ -193,7 +219,7 @@ export function ReportDetailPage() {
                             variant="ghost"
                             aria-label={`Remove ${e.merchant ?? 'expense'} from report`}
                             onClick={() =>
-                              run(() => assignExpensesToReport([e.id], null), 'Expense removed from report')
+                              run(() => removeExpenseFromReport(e), 'Expense removed from report')
                             }
                             disabled={busy}
                           >
@@ -207,9 +233,11 @@ export function ReportDetailPage() {
               </table>
             </Panel>
           )}
+          <ShowMore shown={table.visible.length} hidden={table.hidden} onClick={table.showMore} />
           {editable && blocker && expenses.length > 0 && (
             <p className="mt-3 text-sm text-warn">
-              {blocker} Open each expense marked “Needs review” to confirm it.
+              {blocker}
+              {expenses.some((e) => !e.reviewed) && ' Open each expense marked “Needs review” to confirm it.'}
             </p>
           )}
         </Section>
@@ -283,12 +311,12 @@ export function ReportDetailPage() {
           period_end: report.period_end ?? '',
         }}
         onClose={() => setDialog(null)}
-        onSave={(values) => run(() => updateReport(report.id, values), 'Report updated')}
+        onSave={(values) => run(() => updateReport(report, values), 'Report updated')}
       />
       <AddExpensesDialog
         open={dialog === 'add'}
         ownerId={user.id}
-        reportId={report.id}
+        report={report}
         onClose={() => setDialog(null)}
         onAdded={() => {
           setDialog(null);
@@ -301,22 +329,22 @@ export function ReportDetailPage() {
         message="Once submitted, the report and its expenses can’t be changed unless an administrator rejects it."
         confirmLabel="Submit report"
         loading={busy}
-        onConfirm={() => run(() => submitReport(report.id), 'Report submitted')}
+        onConfirm={() => run(() => submitReport(report), 'Report submitted')}
         onCancel={() => setDialog(null)}
       />
       <ConfirmDialog
         open={dialog === 'approve'}
         title="Approve this report?"
-        message={`${employee}’s report will be approved and locked.`}
+        message={`You’re approving ${totals.map((t) => formatMoney(t.total, t.currency) + ' ' + t.currency).join(' and ')} across ${expenses.length} expense${expenses.length === 1 ? '' : 's'} for ${employee}. The report will be locked.`}
         confirmLabel="Approve report"
         loading={busy}
-        onConfirm={() => run(() => approveReport(report.id), 'Report approved')}
+        onConfirm={() => run(() => approveReport(report), 'Report approved')}
         onCancel={() => setDialog(null)}
       />
       <RejectDialog
         open={dialog === 'reject'}
         onClose={() => setDialog(null)}
-        onReject={(reason) => run(() => rejectReport(report.id, reason), 'Report rejected')}
+        onReject={(reason) => run(() => rejectReport(report, reason), 'Report rejected')}
       />
       <ConfirmDialog
         open={dialog === 'delete'}
@@ -325,7 +353,7 @@ export function ReportDetailPage() {
         confirmLabel="Delete report"
         destructive
         loading={busy}
-        onConfirm={() => run(() => deleteReport(report.id), 'Report deleted', () => navigate('/reports'))}
+        onConfirm={() => run(() => deleteReport(report), 'Report deleted', () => navigate('/reports'))}
         onCancel={() => setDialog(null)}
       />
     </>

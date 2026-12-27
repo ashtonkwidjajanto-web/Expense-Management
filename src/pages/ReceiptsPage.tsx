@@ -18,7 +18,7 @@ import { UploadDropzone } from '@/features/receipts/UploadDropzone';
 export function ReceiptsPage() {
   const { user } = useCurrentUser();
   const toast = useToast();
-  const { data, error, loading, reload } = useAsync(() => listReceipts(user.id), [user.id]);
+  const { data, error, loading, reload } = useAsync(() => listReceipts(user.id), [user.id], { refreshOnFocus: true });
   const [toDelete, setToDelete] = useState<ReceiptWithExpense | null>(null);
   const [deleting, setDeleting] = useState(false);
   const refresh = useCallback(() => void reload({ silent: true }), [reload]);
@@ -27,7 +27,7 @@ export function ReceiptsPage() {
     if (!toDelete) return;
     setDeleting(true);
     try {
-      if (toDelete.expense) await deleteExpense({ id: toDelete.expense.id, receipt_id: toDelete.id });
+      if (toDelete.expense) await deleteExpense({ ...toDelete.expense, receipt_id: toDelete.id });
       else await deleteReceipt(toDelete);
       toast.success('Receipt deleted');
       setToDelete(null);

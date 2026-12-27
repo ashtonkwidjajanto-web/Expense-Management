@@ -20,8 +20,14 @@ describe('report permissions', () => {
     expect(canEditExpense({ user_id: 'me' }, null, 'admin')).toBe(false);
   });
   it('explains why a report cannot be submitted', () => {
-    expect(submissionBlocker([])).toMatch(/at least one/);
-    expect(submissionBlocker([{ reviewed: false }, { reviewed: true }])).toMatch(/1 expense still needs/);
-    expect(submissionBlocker([{ reviewed: true }])).toBeNull();
+    const dec = { period_start: '2026-12-01', period_end: '2026-12-31' };
+    const on = (transaction_date: string, reviewed = true) => ({
+      transaction_date, reviewed, subtotal: null, tax: null, tip: null, discount: null, total: 5, mismatch_reason: null,
+    });
+    expect(submissionBlocker([{ ...on('2026-12-05'), subtotal: 1 }], dec)).toMatch(/don’t add up/);
+    expect(submissionBlocker([], dec)).toMatch(/at least one/);
+    expect(submissionBlocker([on('2026-12-05', false), on('2026-12-05')], dec)).toMatch(/1 expense still needs/);
+    expect(submissionBlocker([on('2026-11-30'), on('2027-01-01')], dec)).toMatch(/2 expenses are dated outside/);
+    expect(submissionBlocker([on('2026-12-01'), on('2026-12-31')], dec)).toBeNull();
   });
 });

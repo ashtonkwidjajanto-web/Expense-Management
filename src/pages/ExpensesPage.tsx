@@ -7,6 +7,8 @@ import { listExpenses } from '@/data/expenses';
 import { formatDate, personName } from '@/lib/format';
 import { totalsByCurrency } from '@/lib/money';
 import { useAsync } from '@/lib/useAsync';
+import { useVisibleRows } from '@/lib/useVisibleRows';
+import { ShowMore } from '@/components/ui/ShowMore';
 import { buttonClasses, Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { Input, Select } from '@/components/ui/Field';
@@ -40,6 +42,7 @@ export function ExpensesPage() {
   const { data, error, loading, reload } = useAsync(
     () => listExpenses(scope === 'mine' ? { ownerId: user.id } : {}),
     [scope, user.id],
+    { refreshOnFocus: true },
   );
 
   const rows = useMemo(
@@ -47,9 +50,11 @@ export function ExpensesPage() {
     [data, filters, sort],
   );
 
+  const table = useVisibleRows(rows);
   const selectable = (e: (typeof rows)[number]) => e.user_id === user.id && !isReportLocked(e.report?.status);
   const selectableRows = rows.filter(selectable);
-  const selectedRows = rows.filter((r) => selected.has(r.id));
+  const selectedRows = (data ?? []).filter((r) => selected.has(r.id) && selectable(r));
+  const hiddenSelected = selectedRows.length - rows.filter((r) => selected.has(r.id) && selectable(r)).length;
   const allSelected = selectableRows.length > 0 && selectableRows.every((r) => selected.has(r.id));
   const selectedTotals = totalsByCurrency(selectedRows);
 
@@ -151,7 +156,7 @@ export function ExpensesPage() {
       {/* Selection bar */}
       {selectedRows.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-ledger/30 bg-ledger-tint px-4 py-2.5 text-sm">
-          <span className="font-medium text-ledger-dark">{selectedRows.length} selected</span>
+          <span className="font-medium text-ledger-dark">{selectedRows.length} selected{hiddenSelected > 0 && ` (${hiddenSelected} hidden by filters)`}</span>
           <span className="text-ink-soft">
             {selectedTotals.map((t, i) => (
               <span key={t.currency}>
@@ -211,7 +216,7 @@ export function ExpensesPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((e) => (
+              {table.visible.map((e) => (
                 <tr key={e.id} className="cursor-pointer" onClick={() => navigate(`/expenses/${e.id}`)}>
                   <td onClick={(ev) => ev.stopPropagation()}>
                     <input
@@ -256,12 +261,12 @@ export function ExpensesPage() {
           </table>
         </Panel>
       )}
+      <ShowMore shown={table.visible.length} hidden={table.hidden} onClick={table.showMore} />
 
       <AddToReportDialog
         open={adding}
         ownerId={user.id}
-        expenseIds={selectedRows.map((r) => r.id)}
-        expenseDates={selectedRows.map((r) => r.transaction_date)}
+        expenses={selectedRows}
         onClose={() => setAdding(false)}
         onDone={(reportId) => {
           setAdding(false);

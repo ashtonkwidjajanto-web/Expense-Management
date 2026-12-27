@@ -4,7 +4,9 @@ import { listReportExpenses } from '@/data/expenses';
 import { getReport } from '@/data/reports';
 import { employeeName, formatDate, formatDateTime, formatPeriod, personName } from '@/lib/format';
 import { formatAmountPlain, formatMoney, totalsByCurrency } from '@/lib/money';
+import { isOutsidePeriod } from '@/lib/period';
 import { useAsync } from '@/lib/useAsync';
+import { Flag } from '@/components/ui/Page';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/EmptyState';
 import { LoadingBlock } from '@/components/ui/Spinner';
@@ -58,7 +60,7 @@ export function ReportPrintPage() {
           <div>
             <dt className="text-ink-soft">Employee</dt>
             <dd className="font-medium">{employeeName(report)}</dd>
-            {report.owner?.email && <dd className="break-all text-ink-soft">{report.owner.email}</dd>}
+            {report.owner?.email && report.owner.email !== employeeName(report) && <dd className="break-all text-ink-soft">{report.owner.email}</dd>}
           </div>
           <div>
             <dt className="text-ink-soft">Reporting period</dt>
@@ -86,7 +88,8 @@ export function ReportPrintPage() {
           </p>
         )}
 
-        <table className="mt-6 w-full border-collapse text-sm">
+        <div className="relative mt-6 overflow-x-auto print:overflow-visible">
+        <table className="w-full min-w-[40rem] border-collapse text-sm print:min-w-0">
           <thead>
             <tr className="border-b border-ink text-left text-xs text-ink-soft">
               <th className="py-2 pr-2 font-semibold">Date</th>
@@ -103,10 +106,13 @@ export function ReportPrintPage() {
           <tbody>
             {expenses.map((e) => (
               <tr key={e.id} className="break-inside-avoid border-b border-line align-top">
-                <td className="whitespace-nowrap py-2 pr-2">{formatDate(e.transaction_date)}</td>
+                <td className="whitespace-nowrap py-2 pr-2">
+                  {formatDate(e.transaction_date)}
+                  {isOutsidePeriod(e.transaction_date, report) && <Flag>Outside period</Flag>}
+                </td>
                 <td className="py-2 pr-2 font-medium">{e.merchant}</td>
                 <td className="py-2 pr-2">{e.category}</td>
-                <td className="py-2 pr-2 text-ink-soft">{[e.business_purpose, e.notes].filter(Boolean).join(' — ')}</td>
+                <td className="py-2 pr-2 text-ink-soft">{[e.business_purpose, e.notes, e.mismatch_reason && `Difference: ${e.mismatch_reason}`].filter(Boolean).join(' — ')}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatAmountPlain(e.subtotal)}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatAmountPlain(e.tax)}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatAmountPlain(e.tip)}</td>
@@ -125,6 +131,7 @@ export function ReportPrintPage() {
             )}
           </tbody>
         </table>
+        </div>
 
         <div className="mt-6 flex justify-end">
           <table className="text-sm">

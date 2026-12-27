@@ -42,6 +42,15 @@ export function parseAmountInput(input: string): number | null {
   return Number(trimmed);
 }
 
+/** What's wrong with a typed amount, or null if it's fine. */
+export function amountProblem(input: string): string | null {
+  if (!Number.isNaN(parseAmountInput(input))) return null;
+  const text = input.replace(/[,\s]/g, '');
+  if (/^[-−]/.test(text)) return 'Amounts can’t be negative';
+  if (/^\d+\.\d{3,}$/.test(text)) return 'Use at most 2 decimal places';
+  return 'Enter an amount like 12.50';
+}
+
 export function formatMoney(amount: number | string | null | undefined, currency: string | null): string {
   if (amount === null || amount === undefined || amount === '') return '—';
   const num = Number(amount);
@@ -63,4 +72,17 @@ export function formatMoney(amount: number | string | null | undefined, currency
 export function formatAmountPlain(amount: number | string | null | undefined): string {
   if (amount === null || amount === undefined || amount === '') return '';
   return Number(amount).toFixed(2);
+}
+
+/**
+ * Do the parts fail to add up to the total, beyond one cent of rounding?
+ * Blank parts count as zero; without a subtotal or total there's nothing to check.
+ * Must match has_unexplained_mismatch() in the database.
+ */
+export function amountsMismatch(a: Record<'subtotal' | 'tax' | 'tip' | 'discount' | 'total', number | null>): boolean {
+  const subtotal = toCents(a.subtotal);
+  const total = toCents(a.total);
+  if (subtotal === null || total === null) return false;
+  const expected = subtotal + (toCents(a.tax) ?? 0) + (toCents(a.tip) ?? 0) - (toCents(a.discount) ?? 0);
+  return Math.abs(expected - total) > 1;
 }

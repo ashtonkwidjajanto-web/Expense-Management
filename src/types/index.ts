@@ -53,6 +53,8 @@ export interface Receipt {
 
 export interface Expense {
   id: string;
+  /** Advances on every change; saves must match it. */
+  version: number;
   user_id: string;
   receipt_id: string | null;
   report_id: string | null;
@@ -67,6 +69,8 @@ export interface Expense {
   category: string | null;
   business_purpose: string | null;
   notes: string | null;
+  /** Why the amounts don't add up to the total, when they don't. */
+  mismatch_reason: string | null;
   reviewed: boolean;
   created_at: string;
   updated_at: string;
@@ -79,6 +83,8 @@ export interface ExpenseWithRefs extends Expense {
 
 export interface Report {
   id: string;
+  /** Advances on every change; saves must match it. */
+  version: number;
   user_id: string;
   name: string;
   /** Snapshot of the employee's name, taken on submission. */
@@ -120,4 +126,5 @@ export type ExpenseInput = Pick<
   | 'category'
   | 'business_purpose'
   | 'notes'
+  | 'mismatch_reason'
 >;

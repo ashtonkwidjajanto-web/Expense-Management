@@ -22,7 +22,7 @@ export function ReportsPage() {
     const reports = await listReports({ ownerId: user.id });
     const totals = await listReportTotals(reports.map((r) => r.id));
     return { reports, totals };
-  }, [user.id]);
+  }, [user.id], { refreshOnFocus: true });
 
   return (
     <>

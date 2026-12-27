@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
-import { assignExpensesToReport, listExpenses } from '@/data/expenses';
+import { addExpensesToReport, listExpenses } from '@/data/expenses';
 import { errorMessage } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
+import { isOutsidePeriod } from '@/lib/period';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Money } from '@/components/ui/Page';
+import { Flag, Money } from '@/components/ui/Page';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { ReviewStatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
-import type { ExpenseWithRefs } from '@/types';
+import type { ExpenseWithRefs, Report } from '@/types';
 
 export function AddExpensesDialog({
-  open, ownerId, reportId, onClose, onAdded,
-}: { open: boolean; ownerId: string; reportId: string; onClose: () => void; onAdded: () => void }) {
+  open, ownerId, report, onClose, onAdded,
+}: { open: boolean; ownerId: string; report: Pick<Report, 'id' | 'period_start' | 'period_end'>; onClose: () => void; onAdded: () => void }) {
   const toast = useToast();
   const [expenses, setExpenses] = useState<ExpenseWithRefs[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -31,7 +32,7 @@ export function AddExpensesDialog({
   async function add() {
     setSaving(true);
     try {
-      await assignExpensesToReport([...selected], reportId);
+      await addExpensesToReport((expenses ?? []).filter((e) => selected.has(e.id)), report.id);
       toast.success(`${selected.size} expense${selected.size === 1 ? '' : 's'} added`);
       onAdded();
     } catch (err) {
@@ -84,6 +85,7 @@ export function AddExpensesDialog({
                   <span className="block truncate font-medium text-ink">{e.merchant || 'Untitled'}</span>
                   <span className="text-xs text-ink-soft">
                     {formatDate(e.transaction_date)}, {e.category ?? 'no category'}
+                    {isOutsidePeriod(e.transaction_date, report) && <Flag>Outside period</Flag>}
                   </span>
                 </span>
                 {e.reviewed === false && <ReviewStatusBadge reviewed={e.reviewed} />}
