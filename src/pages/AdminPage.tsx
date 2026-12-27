@@ -22,7 +22,7 @@ export function AdminPage() {
     const [reports, profiles] = await Promise.all([listReports(), listProfiles()]);
     const totals = await listReportTotals(reports.map((r) => r.id));
     return { reports, profiles, totals };
-  }, []);
+  }, [], { refreshOnFocus: true });
 
   const pending = useMemo(
     () =>

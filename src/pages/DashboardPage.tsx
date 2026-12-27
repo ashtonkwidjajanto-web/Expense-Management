@@ -25,7 +25,7 @@ export function DashboardPage() {
     const recentReports = reports.slice(0, 5);
     const totals = await listReportTotals(recentReports.map((r) => r.id));
     return { expenses, receipts, recentReports, totals };
-  }, [user.id]);
+  }, [user.id], { refreshOnFocus: true });
   const refresh = useCallback(() => void reload({ silent: true }), [reload]);
 
   const needsReview = data?.expenses.filter((e) => e.reviewed === false) ?? [];

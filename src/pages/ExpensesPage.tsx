@@ -42,6 +42,7 @@ export function ExpensesPage() {
   const { data, error, loading, reload } = useAsync(
     () => listExpenses(scope === 'mine' ? { ownerId: user.id } : {}),
     [scope, user.id],
+    { refreshOnFocus: true },
   );
 
   const rows = useMemo(

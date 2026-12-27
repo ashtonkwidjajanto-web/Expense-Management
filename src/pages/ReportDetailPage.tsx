@@ -36,7 +36,7 @@ export function ReportDetailPage() {
   const { data, error, loading, reload } = useAsync(async () => {
     const [report, expenses] = await Promise.all([getReport(id), listReportExpenses(id)]);
     return { report, expenses };
-  }, [id]);
+  }, [id], { refreshOnFocus: true });
 
   const table = useVisibleRows(data?.expenses ?? []);
 
