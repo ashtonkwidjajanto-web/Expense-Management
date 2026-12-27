@@ -16,7 +16,8 @@ export function ReceiptReviewPage() {
   }, [id]);
 
   if (loading && !data) return <LoadingBlock />;
-  if (error) return <ErrorState message={error} onRetry={() => reload()} />;
+  // A failed background refresh must not replace a form someone is typing in.
+  if (error && !data) return <ErrorState message={error} onRetry={() => reload()} />;
   if (!data?.receipt) {
     return <EmptyState title="Receipt not found" action={<Link to="/receipts" className="link text-sm">Back to receipts</Link>} />;
   }
@@ -34,7 +35,7 @@ export function ReceiptReviewPage() {
           </>
         }
       />
-      <ExpenseEditor expense={data.expense} receipt={data.receipt} reload={reload} returnTo="/receipts" />
+      <ExpenseEditor key={id} expense={data.expense} receipt={data.receipt} reload={reload} returnTo="/receipts" />
     </>
   );
 }

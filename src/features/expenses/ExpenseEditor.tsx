@@ -41,8 +41,8 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
   const fileInput = useRef<HTMLInputElement>(null);
   /** Set when a save was refused because the expense changed elsewhere. */
   const [conflict, setConflict] = useState<null | { theirs: Partial<ExpenseInput>; mine: Partial<ExpenseInput>; deleted: boolean }>(null);
-  /** Unsaved edits to re-apply on top of the latest version. */
-  const [carried, setCarried] = useState<Partial<ExpenseInput>>({});
+  /** Changing this starts the form again from the saved values. */
+  const [formKey, setFormKey] = useState(0);
 
   const ownerId = expense?.user_id ?? receipt?.user_id ?? user.id;
   const editable = canEditExpense({ user_id: ownerId }, expense?.report?.status ?? null, user.id);
@@ -67,9 +67,7 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
 
   const extracted = receipt?.extracted?.fields ?? null;
   const warnings = receipt?.extracted?.warnings ?? [];
-  const latest: Partial<ExpenseInput> = expense ?? extracted ?? (receipt ? {} : { currency: DEFAULT_CURRENCY });
-  const initial = { ...latest, ...carried };
-  const formKey = `${expense?.id ?? 'new'}-${expense?.updated_at ?? ''}-${receipt?.extraction_status ?? ''}`;
+  const initial: Partial<ExpenseInput> = expense ?? extracted ?? (receipt ? {} : { currency: DEFAULT_CURRENCY });
 
   /** Go back without asking, once there's nothing left to lose. */
   function leave() {
@@ -99,15 +97,21 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
           return;
         }
       }
+      if (!expense && receipt && (err as { code?: string }).code === '23505') {
+        // Reading the receipt finished first and already created its expense.
+        await reload({ silent: true });
+        toast.error('This receipt was just read automatically. Check the details, then save again.');
+        return;
+      }
       toast.error(errorMessage(err, 'The expense could not be saved.'));
     }
   }
 
-  /** Load the latest version, keeping or dropping the user's unsaved edits. */
+  /** Load the latest version. The form keeps the user's edits unless they chose to drop them. */
   async function resolveConflict(keepMine: boolean) {
-    setCarried(keepMine && conflict ? conflict.mine : {});
-    setConflict(null);
     await reload({ silent: true });
+    setConflict(null);
+    if (!keepMine) setFormKey((n) => n + 1);
   }
 
   async function retryExtraction() {
@@ -305,7 +309,6 @@ export function ExpenseEditor({ expense, receipt, reload, returnTo }: ExpenseEdi
           extracted={extracted}
           readOnly={!editable}
           onSubmit={save}
-          startsDirty={Object.keys(carried).length > 0}
           actions={({ submitting }) =>
             editable ? (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">

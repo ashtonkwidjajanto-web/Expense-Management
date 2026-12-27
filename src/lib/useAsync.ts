@@ -35,6 +35,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], { refreshOnFo
   );
 
   useEffect(() => {
+    setData(undefined); // never show one record's data while loading another
     void reload();
   }, [reload]);
 

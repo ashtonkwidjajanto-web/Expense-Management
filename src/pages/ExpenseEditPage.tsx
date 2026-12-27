@@ -20,7 +20,8 @@ export function ExpenseEditPage() {
   }, [id]);
 
   if (loading && !data) return <LoadingBlock />;
-  if (error) return <ErrorState message={error} onRetry={() => reload()} />;
+  // A failed background refresh must not replace a form someone is typing in.
+  if (error && !data) return <ErrorState message={error} onRetry={() => reload()} />;
   if (id && !data?.expense) {
     return <EmptyState title="Expense not found" action={<Link to="/expenses" className="link text-sm">Back to expenses</Link>} />;
   }
@@ -36,7 +37,7 @@ export function ExpenseEditPage() {
           </Link>
         }
       />
-      <ExpenseEditor expense={data?.expense ?? null} receipt={data?.receipt ?? null} reload={reload} returnTo={returnTo} />
+      <ExpenseEditor key={id ?? 'new'} expense={data?.expense ?? null} receipt={data?.receipt ?? null} reload={reload} returnTo={returnTo} />
     </>
   );
 }
