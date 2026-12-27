@@ -1,5 +1,6 @@
 // UI-level permission checks. These only decide what the interface shows;
 // the database (RLS, grants, triggers) is the real enforcement.
+import { amountsMismatch } from '@/lib/money';
 import { isOutsidePeriod } from '@/lib/period';
 import type { Expense, Profile, Report, ReportStatus } from '@/types';
 
@@ -44,7 +45,7 @@ export function canEditExpense(
 
 /** Why a report can't be submitted yet, or null if it can. */
 export function submissionBlocker(
-  expenses: ReadonlyArray<Pick<Expense, 'reviewed' | 'transaction_date'>>,
+  expenses: ReadonlyArray<Pick<Expense, 'reviewed' | 'transaction_date' | 'subtotal' | 'tax' | 'tip' | 'discount' | 'total' | 'mismatch_reason'>>,
   period: Pick<Report, 'period_start' | 'period_end'>,
 ): string | null {
   if (expenses.length === 0) return 'Add at least one expense before submitting.';
@@ -55,6 +56,10 @@ export function submissionBlocker(
   const outside = expenses.filter((e) => isOutsidePeriod(e.transaction_date, period)).length;
   if (outside > 0) {
     return `${outside} expense${outside === 1 ? ' is' : 's are'} dated outside the reporting period. Remove ${outside === 1 ? 'it' : 'them'} or change the period.`;
+  }
+  const unexplained = expenses.filter((e) => amountsMismatch(e) && !e.mismatch_reason).length;
+  if (unexplained > 0) {
+    return `${unexplained} expense${unexplained === 1 ? ' has' : 's have'} amounts that don’t add up. Correct them or explain the difference.`;
   }
   return null;
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { findAmountInconsistencies } from '@shared/extraction';
 import { COMMON_CURRENCIES, EXPENSE_CATEGORIES } from '@/config/app';
-import { parseAmountInput } from '@/lib/money';
+import { amountsMismatch, parseAmountInput } from '@/lib/money';
 import { expenseSchema, fieldErrors, type ExpenseFormValues } from '@/lib/validation';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import type { ExpenseInput, ExtractedData } from '@/types';
@@ -31,6 +31,7 @@ function toFormState(v: Partial<ExpenseInput>): FormState {
     category: s(v.category),
     business_purpose: s(v.business_purpose),
     notes: s(v.notes),
+    mismatch_reason: s(v.mismatch_reason),
   };
 }
 
@@ -63,6 +64,8 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
 
   const consistencyWarnings = useMemo(() => findAmountInconsistencies(amounts), [amounts]);
 
+  const mismatch = amountsMismatch(amounts);
+
   function hint(key: keyof ExpenseInput): string | undefined {
     if (!extracted || !(key in extracted)) return undefined;
     const original = extracted[key as keyof ExtractedData['fields']];
@@ -91,6 +94,8 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
       category: form.category,
       business_purpose: form.business_purpose.trim() || null,
       notes: form.notes.trim() || null,
+      // Dropped once the amounts add up again
+      mismatch_reason: (mismatch && form.mismatch_reason.trim()) || null,
     };
     const result = expenseSchema.safeParse(candidate);
     const nextErrors = { ...(result.success ? {} : fieldErrors(result.error)), ...amountErrors };
@@ -170,6 +175,14 @@ export function ExpenseForm({ initial, extracted, readOnly = false, onSubmit, ac
               <p key={w}>{w}</p>
             ))}
           </div>
+        )}
+
+        {mismatch && (
+          <Field label="Why don’t the amounts add up?" error={errors.mismatch_reason} hint="For example, a deposit or a fee. The approver will see this.">
+            {(fid, d) => (
+              <Input id={fid} aria-describedby={d} value={form.mismatch_reason} maxLength={500} invalid={errors.mismatch_reason} onChange={(e) => set('mismatch_reason')(e.target.value)} />
+            )}
+          </Field>
         )}
 
         <Field label="Business purpose" error={errors.business_purpose} hint="Why this expense was needed.">

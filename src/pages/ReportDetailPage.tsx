@@ -8,7 +8,7 @@ import { buildReportCsv, downloadTextFile, safeFileName } from '@/lib/csv';
 import { errorMessage, isConflict } from '@/lib/errors';
 import { employeeName, formatDate, formatDateTime, formatPeriod, personName } from '@/lib/format';
 import { isOutsidePeriod } from '@/lib/period';
-import { formatMoney, totalsByCurrency } from '@/lib/money';
+import { amountsMismatch, formatMoney, totalsByCurrency } from '@/lib/money';
 import { useAsync } from '@/lib/useAsync';
 import { useVisibleRows } from '@/lib/useVisibleRows';
 import { ShowMore } from '@/components/ui/ShowMore';
@@ -199,9 +199,13 @@ export function ReportDetailPage() {
                         </Link>
                       </td>
                       <td className="whitespace-nowrap">{e.category ?? '—'}</td>
-                      <td className="max-w-[14rem] truncate text-ink-soft">{e.business_purpose || e.notes || '—'}</td>
+                      <td className="max-w-[14rem] text-ink-soft">
+                        <span className="block truncate">{e.business_purpose || e.notes || '—'}</span>
+                        {e.mismatch_reason && <span className="block text-xs text-warn">Difference: {e.mismatch_reason}</span>}
+                      </td>
                       <td className="text-right">
                         <Money amount={e.total} currency={e.currency} />
+                        {amountsMismatch(e) && <Flag>Doesn’t add up</Flag>}
                       </td>
                       {editable && (
                         <td>

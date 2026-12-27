@@ -13,6 +13,7 @@ export const FIELD_LABELS: Record<keyof ExpenseInput, string> = {
   category: 'Category',
   business_purpose: 'Business purpose',
   notes: 'Notes',
+  mismatch_reason: 'Reason for difference',
 };
 const FIELDS = Object.keys(FIELD_LABELS) as Array<keyof ExpenseInput>;
 

@@ -111,7 +111,7 @@ export function ReportPrintPage() {
                 </td>
                 <td className="py-2 pr-2 font-medium">{e.merchant}</td>
                 <td className="py-2 pr-2">{e.category}</td>
-                <td className="py-2 pr-2 text-ink-soft">{[e.business_purpose, e.notes].filter(Boolean).join(' — ')}</td>
+                <td className="py-2 pr-2 text-ink-soft">{[e.business_purpose, e.notes, e.mismatch_reason && `Difference: ${e.mismatch_reason}`].filter(Boolean).join(' — ')}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatAmountPlain(e.subtotal)}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatAmountPlain(e.tax)}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{formatAmountPlain(e.tip)}</td>

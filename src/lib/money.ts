@@ -64,3 +64,16 @@ export function formatAmountPlain(amount: number | string | null | undefined): s
   if (amount === null || amount === undefined || amount === '') return '';
   return Number(amount).toFixed(2);
 }
+
+/**
+ * Do the parts fail to add up to the total, beyond one cent of rounding?
+ * Blank parts count as zero; without a subtotal or total there's nothing to check.
+ * Must match has_unexplained_mismatch() in the database.
+ */
+export function amountsMismatch(a: Record<'subtotal' | 'tax' | 'tip' | 'discount' | 'total', number | null>): boolean {
+  const subtotal = toCents(a.subtotal);
+  const total = toCents(a.total);
+  if (subtotal === null || total === null) return false;
+  const expected = subtotal + (toCents(a.tax) ?? 0) + (toCents(a.tip) ?? 0) - (toCents(a.discount) ?? 0);
+  return Math.abs(expected - total) > 1;
+}

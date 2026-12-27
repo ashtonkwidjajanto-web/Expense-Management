@@ -1,5 +1,6 @@
 // Form validation schemas (client-side). The database re-checks everything.
 import { z } from 'zod';
+import { amountsMismatch } from '@/lib/money';
 import { EXPENSE_CATEGORIES } from '@/config/app';
 
 const amount = z
@@ -27,6 +28,11 @@ export const expenseSchema = z.object({
   category: z.enum(EXPENSE_CATEGORIES, { error: 'Choose a category' }),
   business_purpose: z.string().trim().max(500).nullable(),
   notes: z.string().trim().max(2000).nullable(),
+  mismatch_reason: z.string().trim().max(500).nullable(),
+}).superRefine((v, ctx) => {
+  if (amountsMismatch(v) && !v.mismatch_reason) {
+    ctx.addIssue({ code: 'custom', path: ['mismatch_reason'], message: 'Correct the amounts or explain the difference' });
+  }
 });
 export type ExpenseFormValues = z.infer<typeof expenseSchema>;
 

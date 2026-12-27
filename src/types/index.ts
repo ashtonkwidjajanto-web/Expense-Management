@@ -69,6 +69,8 @@ export interface Expense {
   category: string | null;
   business_purpose: string | null;
   notes: string | null;
+  /** Why the amounts don't add up to the total, when they don't. */
+  mismatch_reason: string | null;
   reviewed: boolean;
   created_at: string;
   updated_at: string;
@@ -124,4 +126,5 @@ export type ExpenseInput = Pick<
   | 'category'
   | 'business_purpose'
   | 'notes'
+  | 'mismatch_reason'
 >;
